@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="ja" data-lace-theme="nocturne">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>U.N. Lace Design Studio — Generative Vector Lace Atelier</title>
+	<meta name="description" content="Pure-Rust + WebAssembly generative 2D Bézier lace design studio for typography, tatting, guilloché, and rabbit/botanical motifs across Doily, Ribbon, and Frame topologies.">
+	<link rel="canonical" href="https://usagi.github.io/lace/">
+	<meta property="og:type" content="website">
+	<meta property="og:site_name" content="USAGI.NETWORK">
+	<meta property="og:url" content="https://usagi.github.io/lace/">
+	<meta property="og:title" content="U.N. Lace Design Studio">
+	<meta property="og:description" content="Generative 2D Bézier lace atelier in Rust + WebAssembly — Typography, Tatting, Guilloché &amp; Emblem lace across Doily, Seamless Ribbon &amp; Frame.">
+	<meta property="og:image" content="https://usagi.github.io/lace/assets/ogp.png">
+	<meta property="og:image:width" content="1280">
+	<meta property="og:image:height" content="640">
+	<meta name="twitter:card" content="summary_large_image">
+	<meta name="twitter:title" content="U.N. Lace Design Studio">
+	<meta name="twitter:description" content="Generative 2D Bézier lace atelier in Rust + WebAssembly — Doily, Seamless Ribbon &amp; Frame.">
+	<meta name="twitter:image" content="https://usagi.github.io/lace/assets/ogp.png">
+	<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+	<div class="app-shell" id="app-shell">
+		<!-- Top Atelier Header -->
+		<header class="topbar" role="banner">
+			<div class="brand-cluster">
+				<span class="brand-emblem" aria-hidden="true">✻</span>
+				<div class="brand-titles">
+					<h1 class="brand-name">U.N. Lace Design Studio</h1>
+					<span class="brand-ver">2.0.0 · <a class="brand-origin-link" href="https://usagi.network/" target="_blank" rel="noopener">USAGI.NETWORK</a></span>
+				</div>
+			</div>
+
+			<!-- Core Topology Switcher: Deploy the same lace design across Circle, Ribbon, or Frame -->
+			<div class="segmented" role="group" aria-label="Topology" id="topology-group">
+				<button type="button" data-topology="doily" aria-pressed="true" id="btn-topo-doily">円 Doily</button>
+				<button type="button" data-topology="ribbon" aria-pressed="false" id="btn-topo-ribbon">帯 Ribbon</button>
+				<button type="button" data-topology="frame" aria-pressed="false" id="btn-topo-frame">枠 Frame</button>
+			</div>
+
+			<!-- Quick Actions: Presets, Randomize Unlocked, Undo/Redo, Share, Theme, Language -->
+			<div class="topbar-actions">
+				<div class="preset-bar">
+					<label class="sr-only" for="select-preset" id="lbl-preset-sr">作例プリセット</label>
+					<select id="select-preset" class="field select-compact" aria-label="Preset"></select>
+					<div class="dropdown-wrap">
+						<button type="button" class="btn btn-compact" id="btn-borrow-toggle" aria-expanded="false" aria-controls="borrow-menu">部分借用 ▾</button>
+						<div class="popover-menu" id="borrow-menu" hidden>
+							<button type="button" class="menu-item" id="btn-borrow-palette">選択作例の「糸色」だけ借りる</button>
+							<button type="button" class="menu-item" id="btn-borrow-border">選択作例の「外縁層」だけ借りる</button>
+						</div>
+					</div>
+					<button type="button" class="btn btn-compact" id="btn-randomize" title="ピン固定されていない層だけランダム生成">🎲 振直す</button>
+				</div>
+
+				<div class="history-bar" role="group" aria-label="History">
+					<button type="button" class="btn btn-icon" id="btn-undo" disabled aria-label="元に戻す (Ctrl+Z)" title="元に戻す (Ctrl+Z)">↶</button>
+					<button type="button" class="btn btn-icon" id="btn-redo" disabled aria-label="やり直す (Ctrl+Y)" title="やり直す (Ctrl+Y)">↷</button>
+				</div>
+
+				<div class="env-bar">
+					<div class="segmented segmented-compact" role="group" aria-label="App Appearance" id="theme-group">
+						<button type="button" data-theme-pref="system" aria-pressed="true" id="btn-theme-system">System</button>
+						<button type="button" data-theme-pref="nocturne" aria-pressed="false" id="btn-theme-nocturne">夜想</button>
+						<button type="button" data-theme-pref="porcelain" aria-pressed="false" id="btn-theme-porcelain">白磁</button>
+						<button type="button" data-theme-pref="amethyst" aria-pressed="false" id="btn-theme-amethyst">宵紫</button>
+					</div>
+					<button type="button" class="btn btn-compact" id="btn-lang" aria-label="Switch language">EN</button>
+					<a class="btn btn-compact" href="https://github.com/usagi/lace" target="_blank" rel="noopener" aria-label="GitHub Repository">GitHub ↗</a>
+				</div>
+			</div>
+		</header>
+
+		<!-- Main Atelier Workspace -->
+		<main class="workspace" id="workspace">
+			<!-- Left Pane / Mobile Tab 1: Multi-Layer Stack -->
+			<section class="pane pane-layers" id="pane-layers" aria-labelledby="heading-layers">
+				<div class="pane-header">
+					<h2 class="pane-title" id="heading-layers">層（レイヤー）</h2>
+					<div class="pane-header-tools">
+						<button type="button" class="btn btn-compact" id="btn-add-layer">＋ 追加</button>
+						<button type="button" class="btn btn-compact" id="btn-dup-layer">複製</button>
+						<button type="button" class="btn btn-compact" id="btn-del-layer">削除</button>
+					</div>
+				</div>
+				<p class="pane-hint" id="hint-layers">📌固定した層は「振直す」や「部分借用」でも保護されます。</p>
+				<ul class="layer-list" id="layer-list" role="listbox" aria-label="Lace Layers"></ul>
+			</section>
+
+			<!-- Center Stage: Breathing Margin + Preview Backing + Native Vector SVG -->
+			<section class="stage-column" aria-label="Lace Preview Stage">
+				<!-- Preview Backing Bar (Strictly Display-Only!) -->
+				<div class="backing-bar">
+					<div class="backing-swatches" role="group" aria-label="Preview Backing (Display Only)">
+						<span class="bar-caption" id="lbl-backing">見本の下地（表示のみ）:</span>
+						<button type="button" class="backing-chip" data-backing="navy" aria-pressed="true" title="濃紺 (#101829)">
+							<span class="chip-dot" style="background:#101829"></span><span class="chip-label" data-i18n="bg_navy">濃紺</span>
+						</button>
+						<button type="button" class="backing-chip" data-backing="ecru" aria-pressed="false" title="生成り (#F3ECE0)">
+							<span class="chip-dot" style="background:#F3ECE0"></span><span class="chip-label" data-i18n="bg_ecru">生成り</span>
+						</button>
+						<button type="button" class="backing-chip" data-backing="obsidian" aria-pressed="false" title="黒曜 (#080A0F)">
+							<span class="chip-dot" style="background:#080A0F"></span><span class="chip-label" data-i18n="bg_obsidian">黒曜</span>
+						</button>
+						<button type="button" class="backing-chip" data-backing="porcelain" aria-pressed="false" title="白磁 (#FFFFFF)">
+							<span class="chip-dot" style="background:#FFFFFF"></span><span class="chip-label" data-i18n="bg_white">白磁</span>
+						</button>
+						<button type="button" class="backing-chip" data-backing="plum" aria-pressed="false" title="宵紫 (#1D152B)">
+							<span class="chip-dot" style="background:#1D152B"></span><span class="chip-label" data-i18n="bg_plum">宵紫</span>
+						</button>
+						<button type="button" class="backing-chip" data-backing="checker" aria-pressed="false" title="透過確認用の市松模様">
+							<span class="chip-dot chip-checker"></span><span class="chip-label" data-i18n="bg_checker">透過確認</span>
+						</button>
+					</div>
+
+					<!-- Always-visible separation badge + inline zero-shift Navy restore action -->
+					<div class="backing-status-row">
+						<div class="separation-pill" id="separation-pill" aria-live="polite">見本：濃紺 ｜ 出力：透過</div>
+						<button type="button" class="backing-restore-pill" id="btn-restore-navy-backing" hidden title="白・淡色の糸色を変えずに見本下地を濃紺へ戻します">濃紺下地へ戻す</button>
+					</div>
+				</div>
+
+				<!-- Missing external asset banner -->
+				<div class="asset-notice" id="asset-notice" hidden role="status"></div>
+
+				<!-- Generous plain breathing stage -->
+				<div class="stage-viewport" id="stage-viewport" data-backing="navy">
+					<div class="stage-canvas-wrap" id="stage-canvas-wrap">
+						<svg id="lace-svg" xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" role="img" aria-label="Lace Artwork Preview">
+							<g id="svg-artwork-layer"></g>
+							<g id="svg-overlay-layer"></g>
+						</svg>
+					</div>
+				</div>
+
+				<!-- Stage Bottom Instrument Strip -->
+				<div class="stage-footer">
+					<div class="stage-toggles">
+						<label class="toggle-label">
+							<input type="checkbox" class="switch-input" id="chk-unit-guide" checked>
+							<span id="lbl-unit-guide">基準1単位ガイド</span>
+						</label>
+						<label class="toggle-label" id="wrap-three-periods" hidden>
+							<input type="checkbox" class="switch-input" id="chk-three-periods" checked>
+							<span id="lbl-three-periods">3周期連結プレビュー</span>
+						</label>
+						<span class="stage-metrics" id="stage-metrics"></span>
+					</div>
+
+					<div class="zoom-cluster" role="group" aria-label="Zoom">
+						<button type="button" class="btn btn-icon" id="btn-zoom-out" aria-label="縮小">−</button>
+						<button type="button" class="btn btn-compact zoom-readout" id="btn-zoom-reset" title="100%に戻す">100%</button>
+						<button type="button" class="btn btn-icon" id="btn-zoom-in" aria-label="拡大">＋</button>
+					</div>
+				</div>
+			</section>
+
+			<!-- Right Pane: Inspector (Tab 2) & Export (Tab 3) -->
+			<aside class="pane pane-right" id="pane-right">
+				<!-- Desktop Sub-tabs between Tune & Export -->
+				<div class="segmented right-tabs" role="tablist" aria-label="Inspector or Export">
+					<button type="button" role="tab" aria-selected="true" id="tab-btn-tune" data-right-tab="tune">調整（パラメーター）</button>
+					<button type="button" role="tab" aria-selected="false" id="tab-btn-export" data-right-tab="export">保存・出力・共有</button>
+				</div>
+
+				<!-- Tune Panel -->
+				<div class="right-panel-body" id="panel-tune" role="tabpanel" aria-labelledby="tab-btn-tune">
+					<!-- Active Selected Layer Header (preserved on 390px tab switch!) -->
+					<div class="active-layer-banner">
+						<span class="layer-index-pill" id="active-layer-num">#1</span>
+						<input type="text" class="field field-layer-name" id="input-layer-name" maxlength="48" aria-label="選択中の層名">
+					</div>
+
+					<!-- Topology-specific bar (Ribbon sub-mode / Frame aspect) -->
+					<div class="control-section" id="sec-topology-opts" hidden>
+						<div id="opts-ribbon" hidden>
+							<label class="field-label" for="select-ribbon-mode" id="lbl-ribbon-mode">帯の構成</label>
+							<select id="select-ribbon-mode" class="field">
+								<option value="seamless-tile">完全1周期シームレス（repeat-x / UV帯用）</option>
+								<option value="capped-divider">両端飾り付き区切り線（章区切り用）</option>
+							</select>
+							<div class="param-row" id="row-ribbon-span" hidden>
+								<label class="field-label" for="num-ribbon-span" id="lbl-ribbon-span">反復周期数</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-ribbon-span" min="2" max="8" step="1">
+									<input type="number" class="field num-input" id="num-ribbon-span" min="2" max="8" step="1">
+								</div>
+							</div>
+						</div>
+						<div id="opts-frame" hidden>
+							<label class="field-label" for="select-frame-aspect" id="lbl-frame-aspect">枠の比率</label>
+							<select id="select-frame-aspect" class="field">
+								<option value="card4x3">4:3 カード枠</option>
+								<option value="wide16x9">16:9 ワイド／配信・スライド枠</option>
+								<option value="square">1:1 正方形コースター／紋章枠</option>
+								<option value="book-portrait">1:1.414 書籍・装丁縦枠</option>
+							</select>
+						</div>
+					</div>
+
+					<!-- 1. Primary Knobs (Immediate High-Impact Controls) -->
+					<div class="control-section">
+						<h3 class="section-heading" id="hd-primary-knobs">基本造形（一手で変化）</h3>
+
+						<div class="param-row">
+							<label class="field-label" for="num-divisions" id="lbl-divisions">分割・反復数</label>
+							<div class="paired-numeric">
+								<input type="range" class="range-input" id="rng-divisions" min="1" max="64" step="1">
+								<input type="number" class="field num-input" id="num-divisions" min="1" max="96" step="1">
+							</div>
+						</div>
+
+						<div class="param-row">
+							<label class="field-label" for="num-radius" id="lbl-radius">半径・位置</label>
+							<div class="paired-numeric">
+								<input type="range" class="range-input" id="rng-radius" min="0" max="440" step="1">
+								<input type="number" class="field num-input" id="num-radius" min="-460" max="460" step="1">
+							</div>
+						</div>
+
+						<div class="param-row">
+							<label class="field-label" for="num-scale" id="lbl-scale">モチーフ寸法</label>
+							<div class="paired-numeric">
+								<input type="range" class="range-input" id="rng-scale" min="0.20" max="2.80" step="0.02">
+								<input type="number" class="field num-input" id="num-scale" min="0.10" max="4.00" step="0.02">
+							</div>
+						</div>
+
+						<div class="param-row" id="row-mirror-toggle">
+							<label class="toggle-label">
+								<input type="checkbox" class="switch-input" id="chk-mirror">
+								<span id="lbl-mirror">鏡映対称（万華鏡折り返し）</span>
+							</label>
+						</div>
+
+						<div class="param-row" id="row-frieze-select" hidden>
+							<label class="field-label" for="select-frieze" id="lbl-frieze">帯の対称群（Frieze）</label>
+							<select id="select-frieze" class="field">
+								<option value="hop">並進 (p1)</option>
+								<option value="sidle">左右鏡映対 (p1m1)</option>
+								<option value="jump">上下両縁鏡映 (p11m)</option>
+								<option value="glide">交互すべり鏡映 (p11g)</option>
+								<option value="spinning-sidle">四方鏡映 (p2mm)</option>
+							</select>
+						</div>
+
+						<div class="param-row">
+							<label class="field-label" for="select-orientation" id="lbl-orientation">文字・兎紋の向き保持</label>
+							<select id="select-orientation" class="field">
+								<option value="follow-symmetry">対称に合わせて鏡映（幾何レース向き）</option>
+								<option value="keep-chirality">配置だけ対称・裏返し防止（文字・兎紋向き）</option>
+								<option value="keep-upright">常に正立を保つ（メダリオン向き）</option>
+							</select>
+						</div>
+					</div>
+
+					<!-- 2. Motif Engine Selector & Specific Parameters -->
+					<div class="control-section">
+						<h3 class="section-heading" id="hd-motif-engine">モチーフ生成器（4種＋持込）</h3>
+						<select id="select-engine" class="field">
+							<option value="typography">① 文字・記号輪郭（Typography ベジェ化）</option>
+							<option value="tatting">② タティング＆ボビン（リング・ピコット・網目）</option>
+							<option value="guilloche">③ ギョーシェ＆バラ曲線（細線装飾）</option>
+							<option value="emblem">④ 兎紋・月相・草花モチーフ</option>
+							<option value="custom-path">⑤ 持込 SVG &lt;path d&gt;</option>
+						</select>
+
+						<!-- Engine 1: Typography -->
+						<div class="engine-box" id="engine-typography">
+							<div class="param-row">
+								<label class="field-label" for="input-typo-text" id="lbl-typo-text">文字列（1〜8字）</label>
+								<input type="text" class="field" id="input-typo-text" maxlength="8" value="Q">
+								<div class="quick-glyphs" aria-label="Quick Character Picks">
+									<button type="button" class="chip-btn" data-glyph="a">a</button>
+									<button type="button" class="chip-btn" data-glyph="Q">Q</button>
+									<button type="button" class="chip-btn" data-glyph="&amp;">&amp;</button>
+									<button type="button" class="chip-btn" data-glyph="S">S</button>
+									<button type="button" class="chip-btn" data-glyph="g">g</button>
+									<button type="button" class="chip-btn" data-glyph="R">R</button>
+									<button type="button" class="chip-btn" data-glyph="8">8</button>
+									<button type="button" class="chip-btn" data-glyph="§">§</button>
+								</div>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="select-font" id="lbl-font">書体（SIL OFL同梱／ローカル持込）</label>
+								<select id="select-font" class="field">
+									<option value="elsie-swash">Elsie Swash Caps (SIL OFL)</option>
+									<option value="parisienne">Parisienne Script (SIL OFL)</option>
+									<option value="cinzel-decorative">Cinzel Decorative (SIL OFL)</option>
+								</select>
+								<div class="local-font-box">
+									<label class="btn btn-compact file-btn" for="file-local-font" id="lbl-load-font">手元の .ttf / .otf を読込む…</label>
+									<input type="file" id="file-local-font" accept=".ttf,.otf,font/ttf,font/otf" hidden>
+									<p class="legal-micro" id="note-local-font">この端末内で処理します。輪郭の書き出し・共有には素材の利用条件が適用されます。</p>
+								</div>
+							</div>
+						</div>
+
+						<!-- Engine 2: Tatting & Bobbin -->
+						<div class="engine-box" id="engine-tatting" hidden>
+							<div class="param-row">
+								<label class="field-label" for="select-tatting-kind" id="lbl-tatting-kind">技法</label>
+								<select id="select-tatting-kind" class="field">
+									<option value="tatting-ring">タティング・リング＋外周ピコット</option>
+									<option value="scallop-chain">連続スカラップ・チェイン弧</option>
+									<option value="reseau-mesh">チュール・ボビン網目（Réseau）</option>
+									<option value="eyelet-flower">アイレット小花刺繍</option>
+								</select>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="num-picots" id="lbl-picots">ピコット数・網目段数</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-picots" min="0" max="16" step="1">
+									<input type="number" class="field num-input" id="num-picots" min="0" max="20" step="1">
+								</div>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="num-openness" id="lbl-openness">ふくらみ・網幅</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-openness" min="0.30" max="1.60" step="0.05">
+									<input type="number" class="field num-input" id="num-openness" min="0.15" max="1.80" step="0.05">
+								</div>
+							</div>
+						</div>
+
+						<!-- Engine 3: Guilloche -->
+						<div class="engine-box" id="engine-guilloche" hidden>
+							<div class="param-row">
+								<label class="field-label" for="select-guilloche-kind" id="lbl-guilloche-kind">曲線式</label>
+								<select id="select-guilloche-kind" class="field">
+									<option value="rhodonea">バラ曲線（Rhodonea）</option>
+									<option value="hypotrochoid">ハイポトロコイド（スピログラフ）</option>
+									<option value="wave-braid">ギョーシェ編み紐ブレイド</option>
+								</select>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="num-lobes" id="lbl-lobes">花弁・波数</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-lobes" min="2" max="36" step="1">
+									<input type="number" class="field num-input" id="num-lobes" min="2" max="48" step="1">
+								</div>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="num-modulation" id="lbl-modulation">振幅の深さ</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-modulation" min="0.05" max="1.00" step="0.02">
+									<input type="number" class="field num-input" id="num-modulation" min="0.05" max="1.20" step="0.02">
+								</div>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="num-harmonic" id="lbl-harmonic">高調波・撚り本数</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-harmonic" min="1" max="8" step="1">
+									<input type="number" class="field num-input" id="num-harmonic" min="1" max="16" step="1">
+								</div>
+							</div>
+						</div>
+
+						<!-- Engine 4: Emblem & Rabbit -->
+						<div class="engine-box" id="engine-emblem" hidden>
+							<div class="param-row">
+								<label class="field-label" for="select-emblem-primary" id="lbl-emblem-primary">主モチーフ</label>
+								<select id="select-emblem-primary" class="field">
+									<option value="rabbit-upright">立ち耳兎（丸尾・透かし瞳）</option>
+									<option value="rabbit-lop">垂れ耳兎</option>
+									<option value="rabbit-round">丸耳兎</option>
+									<option value="rabbit-leap">跳び兎（横姿）</option>
+									<option value="rabbit-tail">後ろ姿と白い丸尾</option>
+									<option value="moon-phase">三日月と星粒（月相）</option>
+									<option value="acanthus-leaf">アカンサス唐草葉</option>
+									<option value="fleur-petal">百合花弁（Fleur）</option>
+									<option value="camellia-rosette">椿ロゼット</option>
+								</select>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="select-emblem-alt" id="lbl-emblem-alt">交互に並べる副モチーフ（任意）</label>
+								<select id="select-emblem-alt" class="field">
+									<option value="">なし（主モチーフのみ）</option>
+									<option value="moon-phase">三日月と星粒（月相）</option>
+									<option value="camellia-rosette">椿ロゼット</option>
+									<option value="fleur-petal">百合花弁（Fleur）</option>
+									<option value="acanthus-leaf">アカンサス唐草葉</option>
+									<option value="rabbit-upright">立ち耳兎</option>
+									<option value="rabbit-lop">垂れ耳兎</option>
+									<option value="rabbit-round">丸耳兎</option>
+									<option value="rabbit-leap">跳び兎</option>
+									<option value="rabbit-tail">後ろ姿と白い丸尾</option>
+								</select>
+							</div>
+						</div>
+
+						<!-- Engine 5: Custom SVG Path -->
+						<div class="engine-box" id="engine-custom-path" hidden>
+							<div class="param-row">
+								<label class="field-label" for="textarea-custom-d" id="lbl-custom-d">SVG &lt;path d="..."&gt; データ（形状のみ安全読込）</label>
+								<textarea id="textarea-custom-d" class="field textarea-code" rows="3" placeholder="M 0 -40 C 22 -20 22 20 0 40 C -22 20 -22 -20 0 -40 Z"></textarea>
+								<button type="button" class="btn btn-compact" id="btn-apply-custom-d">形状を検証して適用</button>
+								<p class="field-error" id="err-custom-d" hidden></p>
+								<p class="legal-micro" id="note-custom-d">この端末内で形状データのみを解析します（外部参照やイベント属性は取り込みません）。</p>
+							</div>
+						</div>
+					</div>
+
+					<!-- 3. Thread Appearance (Stroke, Fill, Thread Color, Opacity) -->
+					<div class="control-section">
+						<h3 class="section-heading" id="hd-thread-style">糸の仕立て・色・透過度</h3>
+						<div class="param-row">
+							<label class="field-label" for="select-style" id="lbl-style">描画方式</label>
+							<select id="select-style" class="field">
+								<option value="filled">塗りシルエット（透かし穴維持）</option>
+								<option value="stroked">糸線のみ（ボビン・細線向き）</option>
+								<option value="filled-and-stroked">塗り＋外周糸線</option>
+							</select>
+						</div>
+
+						<div class="param-row">
+							<label class="field-label" for="num-stroke-width" id="lbl-stroke-width">糸の太さ</label>
+							<div class="paired-numeric">
+								<input type="range" class="range-input" id="rng-stroke-width" min="0.4" max="8.0" step="0.1">
+								<input type="number" class="field num-input" id="num-stroke-width" min="0.3" max="16.0" step="0.1">
+							</div>
+						</div>
+
+						<div class="param-row">
+							<label class="field-label" for="input-thread-color" id="lbl-thread-color">糸色</label>
+							<div class="thread-color-row">
+								<input type="color" id="picker-thread-color" value="#FFFFFF" aria-label="Thread color picker">
+								<input type="text" class="field hex-input" id="input-thread-color" value="#FFFFFF" maxlength="7" aria-label="Thread hex color">
+								<div class="thread-presets" aria-label="Thread Swatches">
+									<button type="button" class="swatch-dot" data-color="#FFFFFF" style="background:#FFFFFF" title="白糸 (#FFFFFF)"></button>
+									<button type="button" class="swatch-dot" data-color="#F6EBD8" style="background:#F6EBD8" title="生成り糸 (#F6EBD8)"></button>
+									<button type="button" class="swatch-dot" data-color="#E6C26B" style="background:#E6C26B" title="金糸 (#E6C26B)"></button>
+									<button type="button" class="swatch-dot" data-color="#DCE4F2" style="background:#DCE4F2" title="銀糸 (#DCE4F2)"></button>
+									<button type="button" class="swatch-dot" data-color="#EAB8C9" style="background:#EAB8C9" title="桜糸 (#EAB8C9)"></button>
+									<button type="button" class="swatch-dot" data-color="#1C202B" style="background:#1C202B" title="墨糸 (#1C202B)"></button>
+								</div>
+							</div>
+						</div>
+
+						<div class="param-row">
+							<label class="field-label" for="num-opacity" id="lbl-opacity">不透明度</label>
+							<div class="paired-numeric">
+								<input type="range" class="range-input" id="rng-opacity" min="0.10" max="1.00" step="0.02">
+								<input type="number" class="field num-input" id="num-opacity" min="0.05" max="1.00" step="0.02">
+							</div>
+						</div>
+					</div>
+
+					<!-- 4. Precision Local Transform (Fulfilling Issue #2 cleanly without clutter) -->
+					<details class="control-section details-precision">
+						<summary class="section-summary" id="hd-local-transform">精密ローカル変形（回転・シフト・傾き）</summary>
+						<div class="details-body">
+							<div class="param-row">
+								<label class="field-label" for="num-rotate" id="lbl-rotate">局所回転 (°)</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-rotate" min="-180" max="180" step="1">
+									<input type="number" class="field num-input" id="num-rotate" min="-180" max="180" step="1">
+								</div>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="num-shift" id="lbl-shift">接線シフト</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-shift" min="-140" max="140" step="1">
+									<input type="number" class="field num-input" id="num-shift" min="-240" max="240" step="1">
+								</div>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="num-phase" id="lbl-phase">位相角オフセット (°)</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-phase" min="-180" max="180" step="1">
+									<input type="number" class="field num-input" id="num-phase" min="-360" max="360" step="1">
+								</div>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="num-aspect" id="lbl-aspect">横縦比</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-aspect" min="0.40" max="2.40" step="0.05">
+									<input type="number" class="field num-input" id="num-aspect" min="0.30" max="3.00" step="0.05">
+								</div>
+							</div>
+							<div class="param-row">
+								<label class="field-label" for="num-skew" id="lbl-skew">斜体シアー (°)</label>
+								<div class="paired-numeric">
+									<input type="range" class="range-input" id="rng-skew" min="-40" max="40" step="1">
+									<input type="number" class="field num-input" id="num-skew" min="-50" max="50" step="1">
+								</div>
+							</div>
+						</div>
+					</details>
+				</div>
+
+				<!-- Export & Share Panel -->
+				<div class="right-panel-body" id="panel-export" role="tabpanel" aria-labelledby="tab-btn-export" hidden>
+					<!-- Actual Output Miniature Preview -->
+					<div class="control-section">
+						<div class="export-preview-header">
+							<h3 class="section-heading" id="hd-export-preview">実出力プレビュー</h3>
+							<span class="export-badge" id="export-summary-badge">透過</span>
+						</div>
+						<div class="export-thumb-frame" id="export-thumb-frame">
+							<div class="export-thumb-svg" id="export-thumb-svg"></div>
+						</div>
+
+						<!-- Explicit Export Background Choice (Default: Transparent!) -->
+						<div class="param-row">
+							<label class="field-label" for="select-export-bg-mode" id="lbl-export-bg">書き出し背景</label>
+							<div class="export-bg-top-row">
+								<select id="select-export-bg-mode" class="field">
+									<option value="transparent">透過（既定・素材利用向き）</option>
+									<option value="solid">単色背景を指定する</option>
+								</select>
+								<button type="button" class="btn btn-compact" id="btn-copy-backing-color">見本の下地色を使う</button>
+							</div>
+							<div class="thread-color-row" id="row-export-solid-color" hidden>
+								<input type="color" id="picker-export-bg" value="#101829" aria-label="Export background color">
+								<input type="text" class="field hex-input" id="input-export-bg" value="#101829" maxlength="7">
+							</div>
+						</div>
+
+						<div class="param-row" id="row-export-ribbon-scope" hidden>
+							<label class="field-label" for="select-export-ribbon-periods" id="lbl-export-ribbon-periods">シームレス帯の出力範囲</label>
+							<select id="select-export-ribbon-periods" class="field">
+								<option value="1">完全1周期タイル（repeat-x / UVテクスチャー基本単位）</option>
+								<option value="3">3周期連結ストリップ（継ぎ目比較・バナー用）</option>
+							</select>
+						</div>
+					</div>
+
+					<!-- Vector SVG Export + Web HTML/CSS Snippet -->
+					<div class="control-section">
+						<h3 class="section-heading" id="hd-svg-export">ベクター SVG 出力（フォント非依存・純粋輪郭）</h3>
+						<div class="param-row">
+							<label class="field-label" for="select-svg-mode" id="lbl-svg-mode">SVG 色仕様</label>
+							<select id="select-svg-mode" class="field">
+								<option value="fixed-colors">作品カラー固定（CAD / DTP / img タグ標準）</option>
+								<option value="current-color">currentColor（インライン SVG で親文字色に追従）</option>
+								<option value="mask-silhouette">不透明黒シルエット（CSS mask-image 用）</option>
+							</select>
+						</div>
+						<div class="action-row">
+							<button type="button" class="btn btn-primary" id="btn-download-svg">SVGを保存 (.svg)</button>
+							<button type="button" class="btn" id="btn-copy-svg">SVGコードをコピー</button>
+						</div>
+						<details class="snippet-details">
+							<summary id="lbl-web-snippet">Web制作向け HTML / CSS 利用コード</summary>
+							<pre class="snippet-pre"><code id="code-web-snippet"></code></pre>
+							<button type="button" class="btn btn-compact" id="btn-copy-snippet">利用コードをコピー</button>
+						</details>
+					</div>
+
+					<!-- Raster PNG / WebP & 3D Costume Texture Channels -->
+					<div class="control-section">
+						<h3 class="section-heading" id="hd-raster-export">画像・衣装テクスチャー出力 (PNG / WebP)</h3>
+						<div class="param-row">
+							<label class="field-label" for="select-raster-format" id="lbl-raster-format">画像形式</label>
+							<select id="select-raster-format" class="field">
+								<option value="png">PNG（可逆・アルファ／マスク精密保持）</option>
+								<option value="webp">WebP（軽量Web配布向け）</option>
+							</select>
+						</div>
+						<div class="param-row">
+							<label class="field-label" for="select-raster-channel" id="lbl-raster-channel">チャンネル・マスク仕様</label>
+							<select id="select-raster-channel" class="field">
+								<option value="fixed-colors">作品カラー RGBA</option>
+								<option value="white-thread-alpha">白糸固定 RGB(#FFF)＋被覆率α（透過縁の色にじみ防止・シェーダー染色用）</option>
+								<option value="mask-white-on-black">不透明マスク（白＝糸 / 黒＝穴）</option>
+								<option value="mask-black-on-white">不透明マスク反転（黒＝糸 / 白＝穴）</option>
+							</select>
+						</div>
+						<div class="param-row">
+							<label class="field-label" for="select-size-preset" id="lbl-size-preset">出力寸法 (px)</label>
+							<select id="select-size-preset" class="field"></select>
+							<div class="dims-grid">
+								<label><span class="dim-tag">W</span><input type="number" class="field num-input" id="num-export-w" min="64" max="8192" step="1" value="2048"></label>
+								<span class="dim-sep">×</span>
+								<label><span class="dim-tag">H</span><input type="number" class="field num-input" id="num-export-h" min="64" max="8192" step="1" value="2048"></label>
+							</div>
+						</div>
+						<div class="action-row">
+							<button type="button" class="btn btn-primary" id="btn-download-raster">透過PNGを保存</button>
+						</div>
+					</div>
+
+					<!-- Print Pattern & Recipe Sharing -->
+					<div class="control-section">
+						<h3 class="section-heading" id="hd-print-share">型紙印刷・レシピ共有</h3>
+						<div class="action-row">
+							<button type="button" class="btn" id="btn-print-pattern">🖨 型紙を印刷（白紙・墨線）</button>
+							<button type="button" class="btn" id="btn-copy-share-url">🔗 共有URLをコピー</button>
+						</div>
+						<div class="action-row">
+							<button type="button" class="btn btn-compact" id="btn-save-recipe">レシピJSONを保存</button>
+							<label class="btn btn-compact file-btn" for="file-load-recipe" id="lbl-load-recipe">レシピJSONを読込…</label>
+							<input type="file" id="file-load-recipe" accept=".json,application/json" hidden>
+						</div>
+						<p class="legal-micro" id="share-status-msg"></p>
+					</div>
+
+					<!-- Clear Open Source & Font Attribution Link -->
+					<div class="export-legal-footer">
+						<span>MIT License</span>
+						<span>·</span>
+						<a href="https://usagi.network/" target="_blank" rel="noopener">USAGI.NETWORK</a>
+						<span>·</span>
+						<a href="./licenses.html">Licenses &amp; SIL OFL Fonts</a>
+						<span>·</span>
+						<a href="./LICENSE">MIT Text</a>
+					</div>
+				</div>
+			</aside>
+		</main>
+
+		<!-- Narrow Viewport (<= 900px / 390px) Bottom Switcher: Stage stays visible on top! -->
+		<nav class="mobile-dock" id="mobile-dock" aria-label="Mobile Panel Switcher">
+			<button type="button" class="dock-tab" data-mobile-tab="layers" aria-pressed="false" id="m-tab-layers">層</button>
+			<button type="button" class="dock-tab" data-mobile-tab="tune" aria-pressed="true" id="m-tab-tune">調整</button>
+			<button type="button" class="dock-tab" data-mobile-tab="export" aria-pressed="false" id="m-tab-export">出力</button>
+		</nav>
+
+		<!-- Desktop Quiet Legal Footer (hidden in @media print) -->
+		<footer class="app-footer">
+			<span>U.N. Lace Design Studio 2.0.0 — MIT License · <a href="https://usagi.network/" target="_blank" rel="noopener">USAGI.NETWORK</a></span>
+			<nav class="footer-links" aria-label="Legal and Source">
+				<a href="https://usagi.network/" target="_blank" rel="noopener">USAGI.NETWORK</a>
+				<a href="./licenses.html">Licenses &amp; Bundled Fonts</a>
+				<a href="./LICENSE">LICENSE</a>
+				<a href="https://github.com/usagi/lace" target="_blank" rel="noopener">usagi/lace</a>
+			</nav>
+		</footer>
+
+		<!-- Screen-reader live region for keyboard layer reorder & status -->
+		<div class="sr-only" aria-live="polite" id="sr-announcer"></div>
+	</div>
+
+	<script type="module" src="./app.js"></script>
+</body>
+</html>

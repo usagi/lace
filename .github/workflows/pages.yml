@@ -1,0 +1,58 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install wasm-pack
+        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+      - name: Build WASM bundle into site/pkg
+        run: |
+          wasm-pack build crates/lace-wasm --target web --release --out-dir ../../site/pkg
+          rm -f site/pkg/.gitignore
+          cp site/THIRD_PARTY_NOTICES.txt site/pkg/LICENSE
+          if ! grep -q '@license MIT' site/pkg/lace_wasm.js; then
+            tmp_js="$(mktemp)"
+            printf '/* @license MIT - U.N. Lace Design Studio 2.0.0 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */\n' > "$tmp_js"
+            cat site/pkg/lace_wasm.js >> "$tmp_js"
+            mv "$tmp_js" site/pkg/lace_wasm.js
+          fi
+      - name: Verify Pages license & notice artifacts before upload
+        run: |
+          cargo test --workspace
+          cargo run -p lace-cli -- verify
+          for f in site/LICENSE site/licenses.html site/THIRD_PARTY_NOTICES.txt site/pkg/LICENSE site/fonts/ElsieSwashCaps-OFL.txt site/fonts/Parisienne-OFL.txt site/fonts/CinzelDecorative-OFL.txt; do
+            test -s "$f" || { echo "Missing or empty required Pages notice file: $f" >&2; exit 1; }
+          done
+          cmp -s LICENSE site/LICENSE || { echo "site/LICENSE drifted from root LICENSE" >&2; exit 1; }
+          cmp -s site/THIRD_PARTY_NOTICES.txt site/pkg/LICENSE || { echo "site/pkg/LICENSE drifted from site/THIRD_PARTY_NOTICES.txt" >&2; exit 1; }
+          grep -q '@license MIT' site/pkg/lace_wasm.js || { echo "Missing @license header in site/pkg/lace_wasm.js" >&2; exit 1; }
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./site
+      - id: deployment
+        uses: actions/deploy-pages@v4

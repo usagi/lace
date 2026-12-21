@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust 1.100.1 Format, Clippy, Tests & WASM Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run pedantic Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Check wasm32-unknown-unknown target
+        run: cargo check -p lace-wasm --target wasm32-unknown-unknown --release
+      - name: Run unit & license parity tests
+        run: cargo test --workspace
+      - name: Run CLI preset & license verification
+        run: cargo run -p lace-cli -- verify
