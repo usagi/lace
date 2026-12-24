@@ -236,13 +236,13 @@
 						</div>
 
 						<div class="param-row" id="row-frieze-select" hidden>
-							<label class="field-label" for="select-frieze" id="lbl-frieze">帯の対称群（Frieze）</label>
+							<label class="field-label" for="select-frieze" id="lbl-frieze">帯の並び方</label>
 							<select id="select-frieze" class="field">
-								<option value="hop">並進 (p1)</option>
-								<option value="sidle">左右鏡映対 (p1m1)</option>
-								<option value="jump">上下両縁鏡映 (p11m)</option>
-								<option value="glide">交互すべり鏡映 (p11g)</option>
-								<option value="spinning-sidle">四方鏡映 (p2mm)</option>
+								<option value="hop">同じ向きで反復</option>
+								<option value="sidle">左右鏡合わせ</option>
+								<option value="jump">上下折り返し</option>
+								<option value="glide">上下交互ステップ</option>
+								<option value="spinning-sidle">上下左右の四方対称</option>
 							</select>
 						</div>
 
@@ -581,6 +581,48 @@
 						<div class="action-row">
 							<button type="button" class="btn btn-primary" id="btn-download-raster">透過PNGを保存</button>
 						</div>
+					</div>
+
+					<!-- 3D Avatar Costume Package (.unitypackage) -->
+					<div class="control-section" id="sec-unity-export">
+						<div class="export-preview-header">
+							<h3 class="section-heading" id="hd-unity-export">3Dアバター衣装パッケージ (.unitypackage)</h3>
+						</div>
+						<div class="unity-summary-pill" id="unity-wrap-summary">円/枠 → U/V: Clamp 自動設定</div>
+						<div class="param-row">
+							<label class="field-label" for="select-unity-material" id="lbl-unity-material">マテリアル設定</label>
+							<select id="select-unity-material" class="field">
+								<option value="standard-cutout">Standard Cutout（透過抜き・即動作）</option>
+								<option value="standard-fade">Standard Fade（半透明・柔らかめ）</option>
+								<option value="lil-toon-cutout">lilToon Cutout 用（Standard 安全フォールバック）</option>
+								<option value="lil-toon-transparent">lilToon Transparent 用（Standard 安全フォールバック）</option>
+							</select>
+						</div>
+						<div class="param-row">
+							<label class="field-label" for="select-unity-albedo" id="lbl-unity-albedo">Albedo 糸色モード</label>
+							<select id="select-unity-albedo" class="field">
+								<option value="white-thread-alpha">白糸固定 RGB(#FFF)＋α（シェーダー染色向き）</option>
+								<option value="fixed-colors">作品カラー RGBA</option>
+							</select>
+						</div>
+						<div class="param-row">
+							<label class="toggle-label">
+								<input type="checkbox" class="switch-input" id="chk-unity-normal" checked>
+								<span id="lbl-unity-normal">立体法線マップ・高さマップを自動生成して同梱</span>
+							</label>
+						</div>
+						<div class="param-row" id="row-unity-normal-strength">
+							<label class="field-label" for="num-unity-normal-strength" id="lbl-unity-normal-strength">刺繍の立体感（法線の強さ）</label>
+							<div class="paired-numeric">
+								<input type="range" class="range-input" id="rng-unity-normal-strength" min="0.4" max="4.0" step="0.1" value="1.8">
+								<input type="number" class="field num-input" id="num-unity-normal-strength" min="0.2" max="6.0" step="0.1" value="1.8">
+							</div>
+						</div>
+						<div class="action-row">
+							<button type="button" class="btn btn-primary" id="btn-download-unity">.unitypackage を保存</button>
+						</div>
+						<p class="unity-export-status" id="unity-export-status" role="status" aria-live="polite"></p>
+						<p class="legal-micro" id="note-unity-license">※ lilToon プリセットもピンク化防止のため Standard シェーダーで生成し、_MainTex / _BumpMap / _AlphaMask を事前割り当てしています。内蔵モチーフおよび同梱 SIL OFL 1.1 フォントから生成した衣装テクスチャーはアバターへ自由に同梱・配布できます。</p>
 					</div>
 
 					<!-- Print Pattern & Recipe Sharing -->

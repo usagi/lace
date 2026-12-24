@@ -60,7 +60,12 @@ const I18N = {
 		lbl_radius_frame: "枠の内外オフセット",
 		lbl_scale: "モチーフ寸法",
 		lbl_mirror: "鏡映対称（万華鏡折り返し）",
-		lbl_frieze: "帯の対称群（Frieze）",
+		lbl_frieze: "帯の並び方",
+		frieze_hop: "同じ向きで反復",
+		frieze_sidle: "左右鏡合わせ",
+		frieze_jump: "上下折り返し",
+		frieze_glide: "上下交互ステップ",
+		frieze_spinning_sidle: "上下左右の四方対称",
 		lbl_orientation: "文字・兎紋の向き保持",
 		hd_engine: "モチーフ生成器（4種＋持込）",
 		hd_thread: "糸の仕立て・色・透過度",
@@ -87,6 +92,18 @@ const I18N = {
 		awaiting_font_msg: (layers) => `共有レシピ内の層（${layers}）は手元のフォント待ちです。対象層を選んで .ttf / .otf を読み込むか、同梱書体を選んでください（無断の代替置換は行いません）。`,
 		contrast_hint: "白・淡色の糸が見えにくい場合は、糸色を変えずに見本下地を濃紺へ戻せます。",
 		restore_navy: "濃紺下地へ戻す",
+		hd_unity_export: "3Dアバター衣装パッケージ (.unitypackage)",
+		lbl_unity_material: "マテリアル設定",
+		lbl_unity_albedo: "Albedo 糸色モード",
+		lbl_unity_normal: "立体法線マップ・高さマップを自動生成して同梱",
+		lbl_unity_normal_strength: "刺繍の立体感（法線の強さ）",
+		btn_unity_dl: ".unitypackage を保存",
+		unity_wrap_repeat: (w, h) => `帯シームレス ${w}×${h} → U: Repeat / V: Clamp 自動設定`,
+		unity_wrap_clamp: (w, h) => `円 / 枠 ${w}×${h} → U: Clamp / V: Clamp 自動設定`,
+		unity_building: "パッケージを生成中…",
+		unity_done: (name, kb, count, wrap) => `保存しました: ${name} (${kb} KB · ${count}点 · ${wrap})`,
+		unity_error: (msg) => `生成エラー: ${msg}`,
+		unity_license_note: "※ lilToon プリセットもピンク化防止のため Standard シェーダーで生成し、_MainTex / _BumpMap / _AlphaMask を事前割り当てしています。内蔵モチーフおよび同梱 SIL OFL 1.1 フォントから生成した衣装テクスチャーはアバターへ自由に同梱・配布できます。",
 	},
 	en: {
 		topo_doily: "Doily",
@@ -124,8 +141,13 @@ const I18N = {
 		lbl_radius_ribbon: "Vertical Offset",
 		lbl_radius_frame: "Border Offset",
 		lbl_scale: "Motif Scale",
-		lbl_mirror: "Dihedral Mirror (Dn)",
-		lbl_frieze: "Ribbon Frieze Symmetry",
+		lbl_mirror: "Kaleidoscope Mirror",
+		lbl_frieze: "Ribbon Pattern Repeat",
+		frieze_hop: "Repeat (Same Direction)",
+		frieze_sidle: "Left-Right Mirror Pairs",
+		frieze_jump: "Top-Bottom Mirror",
+		frieze_glide: "Alternating Step (Vine)",
+		frieze_spinning_sidle: "4-Way Mirror",
 		lbl_orientation: "Motif Chirality / Orientation",
 		hd_engine: "Motif Generator (4 Engines + Custom)",
 		hd_thread: "Thread Style, Color & Opacity",
@@ -152,6 +174,18 @@ const I18N = {
 		awaiting_font_msg: (layers) => `Layer (${layers}) awaits a local font file. Select that layer and load a .ttf / .otf file or choose a bundled SIL OFL font (never silently substituted).`,
 		contrast_hint: "Light threads look subtle on light cloth — switch preview backing back to Navy without altering thread colors.",
 		restore_navy: "Switch to Navy Backing",
+		hd_unity_export: "3D Avatar Package (.unitypackage)",
+		lbl_unity_material: "Material Preset",
+		lbl_unity_albedo: "Albedo Thread Mode",
+		lbl_unity_normal: "Generate Normal & Height maps for stitched relief",
+		lbl_unity_normal_strength: "Embroidery Relief (Normal Strength)",
+		btn_unity_dl: "Save .unitypackage",
+		unity_wrap_repeat: (w, h) => `Seamless Ribbon ${w}×${h} → Auto U: Repeat / V: Clamp`,
+		unity_wrap_clamp: (w, h) => `Doily / Frame ${w}×${h} → Auto U: Clamp / V: Clamp`,
+		unity_building: "Building .unitypackage…",
+		unity_done: (name, kb, count, wrap) => `Saved: ${name} (${kb} KB · ${count} assets · ${wrap})`,
+		unity_error: (msg) => `Export error: ${msg}`,
+		unity_license_note: "Note: lilToon presets use Unity's built-in Standard shader as a safe fallback (never pink) with _MainTex, _BumpMap, and _AlphaMask pre-assigned. Textures created with built-in motifs and bundled SIL OFL 1.1 fonts may be distributed freely inside your avatars.",
 	},
 };
 
@@ -190,6 +224,10 @@ const state = {
 	rasterChannel: "fixed-colors",
 	exportWidth: 2048,
 	exportHeight: 2048,
+	unityMaterialPreset: "standard-cutout",
+	unityAlbedoMode: "white-thread-alpha",
+	unityIncludeNormal: true,
+	unityNormalStrength: 1.8,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -321,6 +359,19 @@ function applyLanguage(lang, persist = false) {
 	$("lbl-scale").textContent = t.lbl_scale;
 	$("lbl-mirror").textContent = t.lbl_mirror;
 	$("lbl-frieze").textContent = t.lbl_frieze;
+	const friezeSel = $("select-frieze");
+	if (friezeSel) {
+		const fMap = {
+			hop: t.frieze_hop,
+			sidle: t.frieze_sidle,
+			jump: t.frieze_jump,
+			glide: t.frieze_glide,
+			"spinning-sidle": t.frieze_spinning_sidle,
+		};
+		for (const opt of friezeSel.options) {
+			if (fMap[opt.value]) opt.textContent = fMap[opt.value];
+		}
+	}
 	$("lbl-orientation").textContent = t.lbl_orientation;
 	$("hd-motif-engine").textContent = t.hd_engine;
 	$("hd-thread-style").textContent = t.hd_thread;
@@ -342,6 +393,13 @@ function applyLanguage(lang, persist = false) {
 	$("lbl-load-recipe").textContent = t.load_recipe;
 	$("btn-restore-navy-backing").textContent = t.restore_navy;
 	$("btn-restore-navy-backing").title = t.contrast_hint;
+	$("hd-unity-export").textContent = t.hd_unity_export;
+	$("lbl-unity-material").textContent = t.lbl_unity_material;
+	$("lbl-unity-albedo").textContent = t.lbl_unity_albedo;
+	$("lbl-unity-normal").textContent = t.lbl_unity_normal;
+	$("lbl-unity-normal-strength").textContent = t.lbl_unity_normal_strength;
+	$("btn-download-unity").textContent = t.btn_unity_dl;
+	$("note-unity-license").textContent = t.unity_license_note;
 
 	populatePresetDropdown();
 	updateTopologyLabels();
@@ -862,6 +920,12 @@ function updateSeparationPillAndExportPreview() {
 	// Show pre-share notice if local font is active
 	const usesLocal = activeDoc().layers.some((l) => l.motif.engine === "typography" && String(l.motif.font_id).startsWith("local:"));
 	$("share-status-msg").textContent = usesLocal ? t.local_font_share_warn : "";
+
+	// Update Unity package auto-wrap summary
+	const isSeamless = activeDoc().topology === "ribbon" && activeDoc().ribbon_mode === "seamless-tile";
+	$("unity-wrap-summary").textContent = isSeamless
+		? t.unity_wrap_repeat(state.exportWidth, state.exportHeight)
+		: t.unity_wrap_clamp(state.exportWidth, state.exportHeight);
 }
 
 function populateSizePresetsForTopology(doc) {
@@ -945,6 +1009,30 @@ function triggerDownload(blob, filename) {
 	setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+async function rasterizeSvgToCanvas(opts, w, h) {
+	const svgStr = state.engine.renderExportSvg(JSON.stringify(activeDoc()), JSON.stringify(opts));
+	const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+	const svgUrl = URL.createObjectURL(svgBlob);
+	try {
+		const img = new Image();
+		img.decoding = "async";
+		await new Promise((resolve, reject) => {
+			img.onload = resolve;
+			img.onerror = reject;
+			img.src = svgUrl;
+		});
+		const canvas = document.createElement("canvas");
+		canvas.width = w;
+		canvas.height = h;
+		const ctx = canvas.getContext("2d");
+		ctx.clearRect(0, 0, w, h);
+		ctx.drawImage(img, 0, 0, w, h);
+		return canvas;
+	} finally {
+		URL.revokeObjectURL(svgUrl);
+	}
+}
+
 async function downloadRasterImage() {
 	if (!state.engine || !activeDoc()) return;
 	const w = Math.max(64, Math.min(8192, Math.round(Number($("num-export-w").value) || 2048)));
@@ -962,34 +1050,67 @@ async function downloadRasterImage() {
 		ribbon_three_periods: Number(state.exportRibbonPeriods) === 3,
 		pixel_size: [w, h],
 	};
-	const svgStr = state.engine.renderExportSvg(JSON.stringify(activeDoc()), JSON.stringify(opts));
-	const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
-	const svgUrl = URL.createObjectURL(svgBlob);
+	const canvas = await rasterizeSvgToCanvas(opts, w, h);
+	const mime = state.rasterFormat === "webp" ? "image/webp" : "image/png";
+	const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, 0.95));
+	if (blob) {
+		const slug = slugifyTitle(activeDoc().title);
+		triggerDownload(blob, `${slug}-${w}x${h}.${state.rasterFormat}`);
+	}
+}
+
+async function downloadUnityPackage() {
+	if (!state.engine || !activeDoc()) return;
+	const t = I18N[state.lang];
+	const btn = $("btn-download-unity");
+	const statusEl = $("unity-export-status");
+	statusEl.classList.remove("is-error");
+	statusEl.textContent = t.unity_building;
+	btn.disabled = true;
 
 	try {
-		const img = new Image();
-		img.decoding = "async";
-		await new Promise((resolve, reject) => {
-			img.onload = resolve;
-			img.onerror = reject;
-			img.src = svgUrl;
-		});
-
-		const canvas = document.createElement("canvas");
-		canvas.width = w;
-		canvas.height = h;
-		const ctx = canvas.getContext("2d");
-		ctx.clearRect(0, 0, w, h);
-		ctx.drawImage(img, 0, 0, w, h);
-
-		const mime = state.rasterFormat === "webp" ? "image/webp" : "image/png";
-		const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, 0.95));
-		if (blob) {
-			const slug = slugifyTitle(activeDoc().title);
-			triggerDownload(blob, `${slug}-${w}x${h}.${state.rasterFormat}`);
+		const w = Math.max(64, Math.min(4096, Math.round(Number($("num-export-w").value) || 2048)));
+		const h = Math.max(64, Math.min(4096, Math.round(Number($("num-export-h").value) || 2048)));
+		if (w * h > MAX_RASTER_PIXELS) {
+			throw new Error("Pixel count exceeds 32 MP browser Canvas limit.");
 		}
+		state.exportWidth = w;
+		state.exportHeight = h;
+
+		// Always export exact 1-period transparent RGBA for Unity package textures
+		const svgOpts = {
+			color_mode: state.unityAlbedoMode,
+			background_hex: null,
+			ribbon_three_periods: false,
+			pixel_size: [w, h],
+		};
+		const canvas = await rasterizeSvgToCanvas(svgOpts, w, h);
+		const ctx = canvas.getContext("2d");
+		const imgData = ctx.getImageData(0, 0, w, h);
+		const rgbaBytes = new Uint8Array(imgData.data.buffer);
+
+		const doc = activeDoc();
+		const slug = slugifyTitle(doc.title);
+		const unityOpts = {
+			slug,
+			material_preset: state.unityMaterialPreset,
+			include_normal_map: state.unityIncludeNormal,
+			normal_strength: state.unityNormalStrength,
+		};
+		const pkgBytes = LaceEngine.buildUnityPackage(JSON.stringify(doc), JSON.stringify(unityOpts), rgbaBytes, w, h);
+		const fileName = `Lace_${slug}.unitypackage`;
+		triggerDownload(new Blob([pkgBytes], { type: "application/gzip" }), fileName);
+
+		const isSeamless = doc.topology === "ribbon" && doc.ribbon_mode === "seamless-tile";
+		const wrapText = isSeamless ? "U:Repeat / V:Clamp" : "U/V:Clamp";
+		const assetCount = state.unityIncludeNormal ? 6 : 4;
+		const kb = Math.max(1, Math.round(pkgBytes.byteLength / 1024));
+		statusEl.textContent = t.unity_done(fileName, kb, assetCount, wrapText);
+	} catch (err) {
+		statusEl.classList.add("is-error");
+		statusEl.textContent = t.unity_error(String(err));
 	} finally {
-		URL.revokeObjectURL(svgUrl);
+		btn.disabled = false;
 	}
 }
 
@@ -1642,6 +1763,25 @@ function wireEvents() {
 		await copyWithFeedback(ev.currentTarget, $("code-web-snippet").textContent);
 	});
 	$("btn-download-raster").addEventListener("click", downloadRasterImage);
+	$("select-unity-material").addEventListener("change", (ev) => {
+		state.unityMaterialPreset = ev.target.value;
+	});
+	$("select-unity-albedo").addEventListener("change", (ev) => {
+		state.unityAlbedoMode = ev.target.value;
+	});
+	$("chk-unity-normal").addEventListener("change", (ev) => {
+		state.unityIncludeNormal = ev.target.checked;
+		$("row-unity-normal-strength").hidden = !state.unityIncludeNormal;
+	});
+	for (const el of [$("rng-unity-normal-strength"), $("num-unity-normal-strength")]) {
+		el.addEventListener("input", () => {
+			const val = Math.max(0.2, Math.min(6.0, Number(el.value) || 1.8));
+			state.unityNormalStrength = val;
+			$("rng-unity-normal-strength").value = String(val);
+			$("num-unity-normal-strength").value = String(val);
+		});
+	}
+	$("btn-download-unity").addEventListener("click", downloadUnityPackage);
 	$("btn-print-pattern").addEventListener("click", () => window.print());
 
 	$("btn-copy-share-url").addEventListener("click", async (ev) => {

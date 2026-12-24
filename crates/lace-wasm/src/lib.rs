@@ -3,10 +3,32 @@
 use std::collections::BTreeMap;
 
 use lace_core::{
-	BezierPath, ExportSvgOptions, FontRegistry, LaceDocument, SvgColorMode, build_web_snippet, builtin_preset_summaries, preset_by_id,
-	render_export_svg, render_layer_swatch_svg, render_stage, theme::resolve_daily_appearance,
+	BezierPath, ExportSvgOptions, FontRegistry, LaceDocument, RibbonMode, SvgColorMode, Topology, UnityMaterialPreset, UnityPackageOptions,
+	build_unity_package, build_web_snippet, builtin_preset_summaries, preset_by_id, render_export_svg, render_layer_swatch_svg,
+	render_stage, theme::resolve_daily_appearance,
 };
+use serde::Deserialize;
 use wasm_bindgen::prelude::*;
+
+#[derive(Deserialize)]
+struct WasmUnityOptions {
+	#[serde(default)]
+	slug: Option<String>,
+	#[serde(default)]
+	material_preset: UnityMaterialPreset,
+	#[serde(default = "default_true")]
+	include_normal_map: bool,
+	#[serde(default = "default_normal_strength")]
+	normal_strength: f32,
+}
+
+const fn default_true() -> bool {
+	true
+}
+
+const fn default_normal_strength() -> f32 {
+	1.8
+}
 
 /// Stateful WASM lace studio engine holding registered `.ttf` / `.otf` font buffers in memory.
 #[wasm_bindgen]
@@ -209,5 +231,25 @@ impl LaceEngine {
 	) -> Result<String, JsValue> {
 		let resolved = resolve_daily_appearance(stored_pref.as_deref(), os_scheme.as_deref(), previous_daily.as_deref());
 		serde_json::to_string(&resolved).map_err(|e| JsValue::from_str(&e.to_string()))
+	}
+
+	/// Builds a `.unitypackage` (`.tar.gz`) directly in WebAssembly from rasterized RGBA lace pixels.
+	///
+	/// # Errors
+	/// Returns a JS error if JSON parsing or package generation fails.
+	#[wasm_bindgen(js_name = buildUnityPackage)]
+	pub fn build_unity_package_js(doc_json: &str, opts_json: &str, rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, JsValue> {
+		let doc: LaceDocument = serde_json::from_str(doc_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+		let req: WasmUnityOptions = serde_json::from_str(opts_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+		let wrap_u_repeat = doc.topology == Topology::Ribbon && doc.ribbon_mode == RibbonMode::SeamlessTile;
+		let opts = UnityPackageOptions {
+			slug: req.slug.unwrap_or_else(|| doc.title.clone()),
+			title: doc.title,
+			wrap_u_repeat,
+			material_preset: req.material_preset,
+			include_normal_map: req.include_normal_map,
+			normal_strength: req.normal_strength,
+		};
+		build_unity_package(rgba, width, height, &opts).map_err(|e| JsValue::from_str(&e))
 	}
 }

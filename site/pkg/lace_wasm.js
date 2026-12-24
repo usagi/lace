@@ -58,6 +58,43 @@ export class LaceEngine {
         }
     }
     /**
+     * Builds a `.unitypackage` (`.tar.gz`) directly in WebAssembly from rasterized RGBA lace pixels.
+     *
+     * # Errors
+     * Returns a JS error if JSON parsing or package generation fails.
+     * @param {string} doc_json
+     * @param {string} opts_json
+     * @param {Uint8Array | number[]} rgba
+     * @param {number} width
+     * @param {number} height
+     * @returns {Uint8Array}
+     */
+    static buildUnityPackage(doc_json, opts_json, rgba, width, height) {
+        const val4 = +width;
+        const val5 = +height;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(doc_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(opts_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray8ToWasm0(rgba, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.laceengine_buildUnityPackage(ptr0, len0, ptr1, len1, ptr2, len2, val4, val5);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v6 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v6;
+    }
+    /**
      * Builds a ready-to-copy HTML/CSS snippet for Web embedding.
      *
      * # Errors
@@ -537,6 +574,11 @@ function __wbg_get_imports() {
 const LaceEngineFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_laceengine_free(ptr, 1));
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
 
 function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;

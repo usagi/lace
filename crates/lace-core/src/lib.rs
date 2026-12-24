@@ -9,6 +9,7 @@ pub mod model;
 pub mod path;
 pub mod render;
 pub mod theme;
+pub mod unitypackage;
 
 pub use crate::{
 	emblem::EmblemKind,
@@ -24,6 +25,7 @@ pub use crate::{
 		render_layer_swatch_svg, render_stage, xml_escape,
 	},
 	theme::{ResolvedAppearance, Tone, generate_unuit_theme_css, resolve_daily_appearance},
+	unitypackage::{UnityMaterialPreset, UnityPackageOptions, build_unity_package},
 };
 
 #[cfg(test)]
