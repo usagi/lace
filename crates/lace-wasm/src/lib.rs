@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use lace_core::{
 	BezierPath, ExportSvgOptions, FontRegistry, LaceDocument, RibbonMode, SvgColorMode, Topology, UnityMaterialPreset, UnityPackageOptions,
-	build_unity_package, build_web_snippet, builtin_preset_summaries, preset_by_id, render_export_svg, render_layer_swatch_svg,
-	render_stage, theme::resolve_daily_appearance,
+	VroidCustomItemOptions, VroidPlacementPreset, build_unity_package, build_vroid_custom_item, build_web_snippet,
+	builtin_preset_summaries, preset_by_id, render_export_svg, render_layer_swatch_svg, render_stage, theme::resolve_daily_appearance,
 };
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
@@ -22,12 +22,30 @@ struct WasmUnityOptions {
 	normal_strength: f32,
 }
 
+#[derive(Deserialize)]
+struct WasmVroidOptions {
+	#[serde(default)]
+	slug: Option<String>,
+	#[serde(default)]
+	display_name: Option<String>,
+	#[serde(default)]
+	placement: VroidPlacementPreset,
+	#[serde(default = "default_vroid_repeats")]
+	repeat_x: u32,
+	#[serde(default)]
+	y_offset_px: i32,
+}
+
 const fn default_true() -> bool {
 	true
 }
 
 const fn default_normal_strength() -> f32 {
 	1.8
+}
+
+const fn default_vroid_repeats() -> u32 {
+	6
 }
 
 /// Stateful WASM lace studio engine holding registered `.ttf` / `.otf` font buffers in memory.
@@ -251,5 +269,24 @@ impl LaceEngine {
 			normal_strength: req.normal_strength,
 		};
 		build_unity_package(rgba, width, height, &opts).map_err(|e| JsValue::from_str(&e))
+	}
+
+	/// Builds a `VRoid` Studio `.vroidcustomitem` (ZIP + `v1customitem` protobuf + 2048×2048 PNG)
+	/// directly in WebAssembly from rasterized RGBA lace pixels.
+	///
+	/// # Errors
+	/// Returns a JS error if JSON parsing or package generation fails.
+	#[wasm_bindgen(js_name = buildVroidCustomItem)]
+	pub fn build_vroid_custom_item_js(doc_json: &str, opts_json: &str, rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, JsValue> {
+		let doc: LaceDocument = serde_json::from_str(doc_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+		let req: WasmVroidOptions = serde_json::from_str(opts_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+		let opts = VroidCustomItemOptions {
+			slug: req.slug.unwrap_or_else(|| doc.title.clone()),
+			display_name: req.display_name.unwrap_or_else(|| doc.title.clone()),
+			placement: req.placement,
+			repeat_x: req.repeat_x,
+			y_offset_px: req.y_offset_px,
+		};
+		build_vroid_custom_item(rgba, width, height, &opts).map_err(|e| JsValue::from_str(&e))
 	}
 }

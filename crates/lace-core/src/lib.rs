@@ -10,6 +10,7 @@ pub mod path;
 pub mod render;
 pub mod theme;
 pub mod unitypackage;
+pub mod vroidcustomitem;
 
 pub use crate::{
 	emblem::EmblemKind,
@@ -26,6 +27,7 @@ pub use crate::{
 	},
 	theme::{ResolvedAppearance, Tone, generate_unuit_theme_css, resolve_daily_appearance},
 	unitypackage::{UnityMaterialPreset, UnityPackageOptions, build_unity_package},
+	vroidcustomitem::{VroidClothingSlot, VroidCustomItemOptions, VroidPlacementPreset, build_vroid_custom_item},
 };
 
 #[cfg(test)]

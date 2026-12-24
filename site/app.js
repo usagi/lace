@@ -104,6 +104,25 @@ const I18N = {
 		unity_done: (name, kb, count, wrap) => `保存しました: ${name} (${kb} KB · ${count}点 · ${wrap})`,
 		unity_error: (msg) => `生成エラー: ${msg}`,
 		unity_license_note: "※ lilToon プリセットもピンク化防止のため Standard シェーダーで生成し、_MainTex / _BumpMap / _AlphaMask を事前割り当てしています。内蔵モチーフおよび同梱 SIL OFL 1.1 フォントから生成した衣装テクスチャーはアバターへ自由に同梱・配布できます。",
+		hd_vroid_export: "VRoid Studio 衣装アイテム (.vroidcustomitem)",
+		lbl_vroid_preset: "配置する衣装部位・位置",
+		lbl_vroid_repeats: "横方向の繰り返し数",
+		lbl_vroid_y_offset: "上下位置の微調整 (px)",
+		btn_vroid_dl: ".vroidcustomitem を保存",
+		vroid_building: "アイテムを生成中…",
+		vroid_done: (name, kb, slotLabel) => `保存しました: ${name} (${kb} KB · ${slotLabel})`,
+		vroid_error: (msg) => `生成エラー: ${msg}`,
+		vroid_license_note: "※ VRoid Studio 2.18.0（N00 素体）実機検証済。「カスタムアイテムをインポート」からそのまま重ね着できます。内蔵モチーフおよび同梱 SIL OFL 1.1 書体から生成したテクスチャーは自由にアバターへ同梱・配布できます。",
+		vroid_slot_socks: "レッグウェア (N00) · 2048×2048 透過重ね着",
+		vroid_slot_innertop: "上半身インナー (N00) · 2048×2048 透過重ね着",
+		vroid_slot_innerbottom: "下半身インナー (N00) · 2048×2048 透過重ね着",
+		vp_socks_thigh: "レッグウェア：太もも帯（ニーハイ縁）",
+		vp_socks_calf: "レッグウェア：ふくらはぎ帯",
+		vp_socks_ankle: "レッグウェア：足首帯",
+		vp_innertop_collar: "上半身インナー：襟元・デコルテ帯",
+		vp_innertop_waist: "上半身インナー：ウエスト・アンダー帯",
+		vp_innertop_chest: "上半身インナー：胸元メダリオン（円／枠向け）",
+		vp_innerbottom_waist: "下半身インナー：ウエスト帯",
 	},
 	en: {
 		topo_doily: "Doily",
@@ -186,6 +205,25 @@ const I18N = {
 		unity_done: (name, kb, count, wrap) => `Saved: ${name} (${kb} KB · ${count} assets · ${wrap})`,
 		unity_error: (msg) => `Export error: ${msg}`,
 		unity_license_note: "Note: lilToon presets use Unity's built-in Standard shader as a safe fallback (never pink) with _MainTex, _BumpMap, and _AlphaMask pre-assigned. Textures created with built-in motifs and bundled SIL OFL 1.1 fonts may be distributed freely inside your avatars.",
+		hd_vroid_export: "VRoid Studio Item (.vroidcustomitem)",
+		lbl_vroid_preset: "Garment Slot & Placement",
+		lbl_vroid_repeats: "Horizontal Repeats",
+		lbl_vroid_y_offset: "Vertical Offset (px)",
+		btn_vroid_dl: "Save .vroidcustomitem",
+		vroid_building: "Building .vroidcustomitem…",
+		vroid_done: (name, kb, slotLabel) => `Saved: ${name} (${kb} KB · ${slotLabel})`,
+		vroid_error: (msg) => `Export error: ${msg}`,
+		vroid_license_note: "Note: Verified on VRoid Studio 2.18.0 (N00 base). Import directly via 'Import custom item'. Textures created with built-in motifs and bundled SIL OFL 1.1 fonts may be distributed freely inside your avatars.",
+		vroid_slot_socks: "Socks (N00) · 2048×2048 Skin Overlay",
+		vroid_slot_innertop: "InnerTop (N00) · 2048×2048 Skin Overlay",
+		vroid_slot_innerbottom: "InnerBottom (N00) · 2048×2048 Skin Overlay",
+		vp_socks_thigh: "Socks: Thigh-high band",
+		vp_socks_calf: "Socks: Calf band",
+		vp_socks_ankle: "Socks: Ankle trim",
+		vp_innertop_collar: "InnerTop: Collar / Décolleté band",
+		vp_innertop_waist: "InnerTop: Waist / Underbust band",
+		vp_innertop_chest: "InnerTop: Chest medallion (Doily / Frame)",
+		vp_innerbottom_waist: "InnerBottom: Waist band",
 	},
 };
 
@@ -228,6 +266,9 @@ const state = {
 	unityAlbedoMode: "white-thread-alpha",
 	unityIncludeNormal: true,
 	unityNormalStrength: 1.8,
+	vroidPlacement: "socks-thigh",
+	vroidRepeats: 6,
+	vroidYOffset: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -400,6 +441,27 @@ function applyLanguage(lang, persist = false) {
 	$("lbl-unity-normal-strength").textContent = t.lbl_unity_normal_strength;
 	$("btn-download-unity").textContent = t.btn_unity_dl;
 	$("note-unity-license").textContent = t.unity_license_note;
+	$("hd-vroid-export").textContent = t.hd_vroid_export;
+	$("lbl-vroid-preset").textContent = t.lbl_vroid_preset;
+	$("lbl-vroid-repeats").textContent = t.lbl_vroid_repeats;
+	$("lbl-vroid-y-offset").textContent = t.lbl_vroid_y_offset;
+	$("btn-download-vroid").textContent = t.btn_vroid_dl;
+	$("note-vroid-license").textContent = t.vroid_license_note;
+	const vSel = $("select-vroid-preset");
+	if (vSel) {
+		const vMap = {
+			"socks-thigh": t.vp_socks_thigh,
+			"socks-calf": t.vp_socks_calf,
+			"socks-ankle": t.vp_socks_ankle,
+			"innertop-collar": t.vp_innertop_collar,
+			"innertop-waist": t.vp_innertop_waist,
+			"innertop-chest-medallion": t.vp_innertop_chest,
+			"innerbottom-waist": t.vp_innerbottom_waist,
+		};
+		for (const opt of vSel.options) {
+			if (vMap[opt.value]) opt.textContent = vMap[opt.value];
+		}
+	}
 
 	populatePresetDropdown();
 	updateTopologyLabels();
@@ -926,6 +988,15 @@ function updateSeparationPillAndExportPreview() {
 	$("unity-wrap-summary").textContent = isSeamless
 		? t.unity_wrap_repeat(state.exportWidth, state.exportHeight)
 		: t.unity_wrap_clamp(state.exportWidth, state.exportHeight);
+
+	// Update VRoid Studio slot summary
+	const vp = state.vroidPlacement || "socks-thigh";
+	$("vroid-slot-summary").textContent = vp.startsWith("innertop-")
+		? t.vroid_slot_innertop
+		: vp.startsWith("innerbottom-")
+			? t.vroid_slot_innerbottom
+			: t.vroid_slot_socks;
+	$("row-vroid-repeats").hidden = vp === "innertop-chest-medallion";
 }
 
 function populateSizePresetsForTopology(doc) {
@@ -1109,6 +1180,60 @@ async function downloadUnityPackage() {
 	} catch (err) {
 		statusEl.classList.add("is-error");
 		statusEl.textContent = t.unity_error(String(err));
+	} finally {
+		btn.disabled = false;
+	}
+}
+
+async function downloadVroidCustomItem() {
+	if (!state.engine || !activeDoc()) return;
+	const t = I18N[state.lang];
+	const btn = $("btn-download-vroid");
+	const statusEl = $("vroid-export-status");
+	statusEl.classList.remove("is-error");
+	statusEl.textContent = t.vroid_building;
+	btn.disabled = true;
+
+	try {
+		const doc = activeDoc();
+		const isRibbon = doc.topology === "ribbon" && doc.ribbon_mode === "seamless-tile";
+		const srcW = isRibbon ? 512 : 768;
+		const srcH = isRibbon ? 640 : 768;
+
+		const svgOpts = {
+			color_mode: "fixed-colors",
+			background_hex: null,
+			ribbon_three_periods: false,
+			pixel_size: [srcW, srcH],
+		};
+		const canvas = await rasterizeSvgToCanvas(svgOpts, srcW, srcH);
+		const ctx = canvas.getContext("2d");
+		const imgData = ctx.getImageData(0, 0, srcW, srcH);
+		const rgbaBytes = new Uint8Array(imgData.data.buffer);
+
+		const slug = slugifyTitle(doc.title);
+		const placement = state.vroidPlacement || "socks-thigh";
+		const vroidOpts = {
+			slug,
+			display_name: doc.title || "U.N. Lace",
+			placement,
+			repeat_x: state.vroidRepeats,
+			y_offset_px: state.vroidYOffset,
+		};
+		const bytes = LaceEngine.buildVroidCustomItem(JSON.stringify(doc), JSON.stringify(vroidOpts), rgbaBytes, srcW, srcH);
+		const fileName = `Lace_${slug}_${placement}.vroidcustomitem`;
+		triggerDownload(new Blob([bytes], { type: "application/octet-stream" }), fileName);
+
+		const slotLabel = placement.startsWith("innertop-")
+			? "InnerTop / N00"
+			: placement.startsWith("innerbottom-")
+				? "InnerBottom / N00"
+				: "Socks / N00";
+		const kb = Math.max(1, Math.round(bytes.byteLength / 1024));
+		statusEl.textContent = t.vroid_done(fileName, kb, slotLabel);
+	} catch (err) {
+		statusEl.classList.add("is-error");
+		statusEl.textContent = t.vroid_error(String(err));
 	} finally {
 		btn.disabled = false;
 	}
@@ -1782,6 +1907,27 @@ function wireEvents() {
 		});
 	}
 	$("btn-download-unity").addEventListener("click", downloadUnityPackage);
+	$("select-vroid-preset").addEventListener("change", (ev) => {
+		state.vroidPlacement = ev.target.value;
+		updateSeparationPillAndExportPreview();
+	});
+	for (const el of [$("rng-vroid-repeats"), $("num-vroid-repeats")]) {
+		el.addEventListener("input", () => {
+			const val = Math.max(2, Math.min(12, Math.round(Number(el.value) || 6)));
+			state.vroidRepeats = val;
+			$("rng-vroid-repeats").value = String(val);
+			$("num-vroid-repeats").value = String(val);
+		});
+	}
+	for (const el of [$("rng-vroid-y-offset"), $("num-vroid-y-offset")]) {
+		el.addEventListener("input", () => {
+			const val = Math.max(-120, Math.min(120, Math.round(Number(el.value) || 0)));
+			state.vroidYOffset = val;
+			$("rng-vroid-y-offset").value = String(val);
+			$("num-vroid-y-offset").value = String(val);
+		});
+	}
+	$("btn-download-vroid").addEventListener("click", downloadVroidCustomItem);
 	$("btn-print-pattern").addEventListener("click", () => window.print());
 
 	$("btn-copy-share-url").addEventListener("click", async (ev) => {

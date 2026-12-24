@@ -625,6 +625,45 @@
 						<p class="legal-micro" id="note-unity-license">※ lilToon プリセットもピンク化防止のため Standard シェーダーで生成し、_MainTex / _BumpMap / _AlphaMask を事前割り当てしています。内蔵モチーフおよび同梱 SIL OFL 1.1 フォントから生成した衣装テクスチャーはアバターへ自由に同梱・配布できます。</p>
 					</div>
 
+					<!-- VRoid Studio Custom Item (.vroidcustomitem) -->
+					<div class="control-section" id="sec-vroid-export">
+						<div class="export-preview-header">
+							<h3 class="section-heading" id="hd-vroid-export">VRoid Studio 衣装アイテム (.vroidcustomitem)</h3>
+						</div>
+						<div class="unity-summary-pill" id="vroid-slot-summary">レッグウェア (N00) · 2048×2048 透過重ね着</div>
+						<div class="param-row">
+							<label class="field-label" for="select-vroid-preset" id="lbl-vroid-preset">配置する衣装部位・位置</label>
+							<select id="select-vroid-preset" class="field">
+								<option value="socks-thigh">レッグウェア：太もも帯（ニーハイ縁）</option>
+								<option value="socks-calf">レッグウェア：ふくらはぎ帯</option>
+								<option value="socks-ankle">レッグウェア：足首帯</option>
+								<option value="innertop-collar">上半身インナー：襟元・デコルテ帯</option>
+								<option value="innertop-waist">上半身インナー：ウエスト・アンダー帯</option>
+								<option value="innertop-chest-medallion">上半身インナー：胸元メダリオン（円／枠向け）</option>
+								<option value="innerbottom-waist">下半身インナー：ウエスト帯</option>
+							</select>
+						</div>
+						<div class="param-row" id="row-vroid-repeats">
+							<label class="field-label" for="num-vroid-repeats" id="lbl-vroid-repeats">横方向の繰り返し数</label>
+							<div class="paired-numeric">
+								<input type="range" class="range-input" id="rng-vroid-repeats" min="2" max="12" step="1" value="6">
+								<input type="number" class="field num-input" id="num-vroid-repeats" min="2" max="12" step="1" value="6">
+							</div>
+						</div>
+						<div class="param-row" id="row-vroid-y-offset">
+							<label class="field-label" for="num-vroid-y-offset" id="lbl-vroid-y-offset">上下位置の微調整 (px)</label>
+							<div class="paired-numeric">
+								<input type="range" class="range-input" id="rng-vroid-y-offset" min="-120" max="120" step="4" value="0">
+								<input type="number" class="field num-input" id="num-vroid-y-offset" min="-120" max="120" step="4" value="0">
+							</div>
+						</div>
+						<div class="action-row">
+							<button type="button" class="btn btn-primary" id="btn-download-vroid">.vroidcustomitem を保存</button>
+						</div>
+						<p class="unity-export-status" id="vroid-export-status" role="status" aria-live="polite"></p>
+						<p class="legal-micro" id="note-vroid-license">※ VRoid Studio 2.18.0（N00 素体）実機検証済。「カスタムアイテムをインポート」からそのまま重ね着できます。内蔵モチーフおよび同梱 SIL OFL 1.1 書体から生成したテクスチャーは自由にアバターへ同梱・配布できます。</p>
+					</div>
+
 					<!-- Print Pattern & Recipe Sharing -->
 					<div class="control-section">
 						<h3 class="section-heading" id="hd-print-share">型紙印刷・レシピ共有</h3>

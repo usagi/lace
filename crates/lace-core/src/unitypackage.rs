@@ -104,7 +104,7 @@ fn sanitize_slug(raw: &str) -> String {
 	}
 }
 
-fn crc32_ieee(data: &[u8]) -> u32 {
+pub(crate) fn crc32_ieee(data: &[u8]) -> u32 {
 	let mut crc: u32 = 0xffff_ffff;
 	for &b in data {
 		crc ^= u32::from(b);

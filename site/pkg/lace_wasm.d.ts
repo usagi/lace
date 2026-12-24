@@ -22,6 +22,14 @@ export class LaceEngine {
      */
     static buildUnityPackage(doc_json: string, opts_json: string, rgba: Uint8Array | number[], width: number, height: number): Uint8Array;
     /**
+     * Builds a `VRoid` Studio `.vroidcustomitem` (ZIP + `v1customitem` protobuf + 2048×2048 PNG)
+     * directly in WebAssembly from rasterized RGBA lace pixels.
+     *
+     * # Errors
+     * Returns a JS error if JSON parsing or package generation fails.
+     */
+    static buildVroidCustomItem(doc_json: string, opts_json: string, rgba: Uint8Array | number[], width: number, height: number): Uint8Array;
+    /**
      * Builds a ready-to-copy HTML/CSS snippet for Web embedding.
      *
      * # Errors
@@ -127,6 +135,7 @@ export interface InitOutput {
     readonly __wbg_laceengine_free: (a: number, b: number) => void;
     readonly laceengine_borrowPresetJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly laceengine_buildUnityPackage: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+    readonly laceengine_buildVroidCustomItem: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly laceengine_buildWebSnippet: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly laceengine_decodeRecipeJson: (a: number, b: number) => [number, number, number, number];
     readonly laceengine_decodeUrlHash: (a: number, b: number) => [number, number, number, number];
