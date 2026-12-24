@@ -140,7 +140,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "lace-cli"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "lace-core",
  "serde_json",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "lace-core"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "flate2",
  "serde",
@@ -160,7 +160,7 @@ dependencies = [
 
 [[package]]
 name = "lace-wasm"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "lace-core",
  "serde",
@@ -359,9 +359,9 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "unpm-build"
-version = "1.2.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c55d59b98d17a663c4f80f5c2dbe64391f5fa6a195943af5c9cd2a104772d43"
+checksum = "1c49f4c6e318db5fed6df15ef33fc73f9bf25235cc92e61a702b6cd469a35570"
 dependencies = [
  "anyhow",
  "hex",

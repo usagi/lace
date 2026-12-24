@@ -1,4 +1,4 @@
-/* @license MIT - U.N. Lace Design Studio 2.1.0 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */
+/* @license MIT - U.N. Lace Design Studio 2.1.1 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */
 /* @ts-self-types="./lace_wasm.d.ts" */
 
 /**

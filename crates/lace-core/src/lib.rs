@@ -1,4 +1,4 @@
-//! Core library for **U.N. Lace Design Studio** (`usagi/lace` `2.1.0`).
+//! Core library for **U.N. Lace Design Studio** (`usagi/lace` `2.1.1`).
 //!
 //! Pure-safe-Rust 2D Bézier lace geometry, `ttf-parser` font glyph outlining, 4 motif engines,
 //! 3 layout topologies (`Doily`, `Ribbon`, `Frame`), and `#v=2&...` recipe serialization.
@@ -22,8 +22,8 @@ pub use crate::{
 	},
 	path::{Affine2, BBox, BezierPath, PathCmd, Vec2},
 	render::{
-		ExportSvgOptions, MissingAssetNotice, StageRender, SvgColorMode, build_web_snippet, compute_view_box, render_export_svg,
-		render_layer_swatch_svg, render_stage, xml_escape,
+		ExportSvgOptions, MAX_TOTAL_RENDER_COMMANDS, MissingAssetNotice, StageRender, SvgColorMode, build_web_snippet, compute_view_box,
+		fundamental_ribbon_periods, render_export_svg, render_layer_swatch_svg, render_stage, xml_escape,
 	},
 	theme::{ResolvedAppearance, Tone, generate_unuit_theme_css, resolve_daily_appearance},
 	unitypackage::{UnityMaterialPreset, UnityPackageOptions, build_unity_package},
@@ -344,5 +344,154 @@ mod tests {
 				"unicode-ident 1.0.27 verbatim LICENSE-UNICODE (1991-2023) notice must be present"
 			);
 		}
+	}
+
+	#[test]
+	fn extract_d_attribute_ignores_id_and_data_d_attributes() {
+		let with_id = BezierPath::parse_svg_d(r#"<path id="x" d="M 0 0 L 10 0 L 5 10 Z"/>"#).expect("must ignore id=");
+		let b1 = with_id.bounds().expect("bounds");
+		assert!((b1.width() - 10.0).abs() < 1e-6 && (b1.height() - 10.0).abs() < 1e-6);
+
+		let with_data_d = BezierPath::parse_svg_d(r#"<path data-d="bad" d = 'M 0 0 L 20 0 L 10 15 Z'/>"#).expect("must ignore data-d=");
+		let b2 = with_data_d.bounds().expect("bounds");
+		assert!((b2.width() - 20.0).abs() < 1e-6 && (b2.height() - 15.0).abs() < 1e-6);
+	}
+
+	#[test]
+	fn recipe_json_and_url_reject_newer_schema_versions() {
+		let doc = preset_by_id("royal-swash-doily").unwrap();
+		let mut val: serde_json::Value = serde_json::from_str(&doc.encode_recipe_json().unwrap()).unwrap();
+		val["version"] = serde_json::json!(3);
+		let v3_json = serde_json::to_string(&val).unwrap();
+		let err = LaceDocument::decode_recipe_json(&v3_json).expect_err("v3 JSON must be rejected");
+		assert!(err.contains("v3") && err.contains("newer"), "unexpected error: {err}");
+
+		let err_url = LaceDocument::decode_url_fragment("#v=3&r=abc").expect_err("v3 URL must be rejected");
+		assert!(err_url.contains("v3") && err_url.contains("newer"), "unexpected error: {err_url}");
+	}
+
+	#[test]
+	fn odd_division_ribbon_doubles_period_and_wide_uv_export_fills_edge_to_edge() {
+		let fonts = load_bundled_fonts();
+		let mut doc = preset_by_id("rabbit-moon-cuff").unwrap();
+		doc.topology = Topology::Ribbon;
+		doc.ribbon_mode = RibbonMode::SeamlessTile;
+		for l in &mut doc.layers {
+			l.visible = false;
+		}
+		let first = &mut doc.layers[0];
+		first.visible = true;
+		first.divisions = 1; // odd!
+		first.frieze = FriezeSymmetry::Glide;
+		first.motif = MotifSpec::Emblem {
+			primary: EmblemKind::RabbitUpright,
+			alternate: Some(EmblemKind::MoonPhase),
+		};
+
+		assert_eq!(fundamental_ribbon_periods(&doc), 2);
+		let (vb, _) = compute_view_box(&doc, false);
+		assert!(
+			(vb[2] - 512.0).abs() < 1e-6,
+			"odd glide/alternating ribbon must span 512 units, got {}",
+			vb[2]
+		);
+
+		// Wide UV export on a normal 1-period ribbon fills exact integer period count with preserveAspectRatio="none"
+		let mut simple = preset_by_id("rabbit-moon-cuff").unwrap();
+		simple.topology = Topology::Ribbon;
+		simple.ribbon_mode = RibbonMode::SeamlessTile;
+		for l in &mut simple.layers {
+			l.divisions = 2;
+		}
+		assert_eq!(fundamental_ribbon_periods(&simple), 1);
+
+		let svg_2048x512 = render_export_svg(
+			&simple,
+			&fonts,
+			&ExportSvgOptions {
+				pixel_size: Some((2048, 512)),
+				..ExportSvgOptions::default()
+			},
+		);
+		assert!(
+			svg_2048x512.contains(r#"viewBox="0.00 -160.00 1280.00 320.00" preserveAspectRatio="none""#),
+			"2048x512 must emit 5 periods (1280.00) with preserveAspectRatio=none"
+		);
+
+		let svg_2048x256 = render_export_svg(
+			&simple,
+			&fonts,
+			&ExportSvgOptions {
+				pixel_size: Some((2048, 256)),
+				..ExportSvgOptions::default()
+			},
+		);
+		assert!(
+			svg_2048x256.contains(r#"viewBox="0.00 -160.00 2560.00 320.00" preserveAspectRatio="none""#),
+			"2048x256 must emit 10 periods (2560.00) with preserveAspectRatio=none"
+		);
+	}
+
+	#[test]
+	fn pathological_command_count_triggers_command_limit_notice() {
+		let fonts = load_bundled_fonts();
+		let mut heavy_d = String::from("M 0 0 ");
+		for i in 1..=2000 {
+			use std::fmt::Write as _;
+			let _ = write!(heavy_d, "L {i} 1 ");
+		}
+		heavy_d.push('Z');
+		let base = LaceLayer {
+			id: 1,
+			name: "Heavy".to_string(),
+			visible: true,
+			locked: false,
+			motif: MotifSpec::CustomPath {
+				path_d: heavy_d,
+				source_hint: None,
+			},
+			divisions: 48,
+			mirror: true,
+			frieze: FriezeSymmetry::Hop,
+			orientation: MotifOrientation::FollowSymmetry,
+			radius: 200.0,
+			tangential_shift: 0.0,
+			phase_deg: 0.0,
+			local_rotate_deg: 0.0,
+			scale: 1.0,
+			aspect: 1.0,
+			skew_x_deg: 0.0,
+			style: LayerStyle::Stroked,
+			stroke_width: 1.0,
+			color: "#FFFFFF".to_string(),
+			opacity: 1.0,
+		};
+		let layers: Vec<LaceLayer> = (1..=4)
+			.map(|id| {
+				let mut l = base.clone();
+				l.id = id;
+				l.name = format!("Heavy {id}");
+				l
+			})
+			.collect();
+		let doc = LaceDocument {
+			version: RECIPE_SCHEMA_VERSION,
+			title: "Heavy Test".to_string(),
+			topology: Topology::Doily,
+			ribbon_mode: RibbonMode::SeamlessTile,
+			ribbon_span_periods: 4,
+			frame_aspect: FrameAspect::Card4x3,
+			frame_inset: 0.16,
+			seed: None,
+			generator_version: None,
+			next_layer_id: 5,
+			layers,
+		};
+		let stage = render_stage(&doc, &fonts, None, false, false);
+		assert!(stage.total_commands <= MAX_TOTAL_RENDER_COMMANDS);
+		assert!(
+			stage.missing_assets.iter().any(|m| m.kind == "command-limit"),
+			"must report command-limit notice when cap is exceeded"
+		);
 	}
 }

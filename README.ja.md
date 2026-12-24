@@ -1,10 +1,10 @@
-# U.N. Lace Design Studio (`usagi/lace` 2.1.0)
+# U.N. Lace Design Studio (`usagi/lace` 2.1.1)
 
 [English README (README.md)](./README.md)
 
 **U.N. Lace Design Studio** は、サーバー不要・純粋 Safe Rust + WebAssembly で動作する 2D ベジェ曲線ジェネラティブ・レースデザイン工房です。
 
-2014年に公開された文字ベースの SVG レース生成ツール `lace.js` を `2.0` で全面刷新し、フォントグリフ輪郭（`ttf-parser`）・タティング＆ボビン手芸技法・ギョーシェ数学曲線・兎紋／草花モチーフをすべて **フォント非依存の純粋な `<path>` ベジェ輪郭** として合成し、**円（Doily）・帯（Ribbon）・枠（Frame）** の3位相へ自在に展開できるようになりました。さらに `2.1.0` では、ブラウザー内完結の **`.unitypackage` / `.vroidcustomitem` 直接書き出し**、`unuit 2.0.0` テーマトークン、`unpm-build 1.2.0` リリースゲートを追加しています。
+2014年に公開された文字ベースの SVG レース生成ツール `lace.js` を `2.0` で全面刷新し、フォントグリフ輪郭（`ttf-parser`）・タティング＆ボビン手芸技法・ギョーシェ数学曲線・兎紋／草花モチーフをすべて **フォント非依存の純粋な `<path>` ベジェ輪郭** として合成し、**円（Doily）・帯（Ribbon）・枠（Frame）** の3位相へ自在に展開できるようになりました。さらに `2.1.0` では、ブラウザー内完結の **`.unitypackage` / `.vroidcustomitem` 直接書き出し**、`unuit 2.0.0` テーマトークン、`unpm-build 2.0.0` リリースゲートを追加しています。
 
 - **Web スタジオ (GitHub Pages)**: <https://usagi.github.io/lace/>
 - **公式サイト**: [USAGI.NETWORK](https://usagi.network/)
@@ -33,9 +33,9 @@
   - **「アプリ外観」「見本の下地（表示専用）」「書き出し背景（既定：透過）」の3分離設計** により、見比べ用の下地色が誤って出力画像に混入する事故を防止。
   - **層のピン固定（`📌`）＆作例の部分借用**: 気に入った外縁や層を固定したまま他の層だけ振り直したり、別作例から「糸色だけ」「外縁層だけ」を借用可能。
   - **Web・3D衣装テクスチャー出力**: 固定色 SVG / インライン `currentColor` SVG / CSS `mask-image` シルエット（HTML/CSS 利用コードコピー付き）、および `PNG` / `WebP` のカラー RGBA・**白糸固定 RGB(`#FFF`)＋被覆率 α**（透過縁の色にじみ防止・シェーダー染色用）・白黒不透明マスク出力。
-  - **`.unitypackage` 直接書き出し（Unity / VRChat）**: 純粋 Safe Rust で `.tar.gz` を生成し、Albedo RGBA・丸みのある糸の Height マップ・シームレス対応 Tangent-space Normal マップ・`mipMapsPreserveCoverage: 1`・ピンク化ゼロの Standard / lilToon 向け `.mat` プリセットを同梱。
+  - **`.unitypackage` 直接書き出し（Unity / VRChat）**: 純粋 Safe Rust で `.tar.gz` を生成し、Albedo RGBA・丸みのある糸の Height マップ・シームレス対応 Tangent-space Normal マップ・`mipMapsPreserveCoverage: 1`・作品内容ハッシュ付き GUID／フォルダ分離・Built-in Standard シェーダー `.mat` プリセット（Built-in RP / VRChat 向け。必要に応じて Unity 側で lilToon / URP/Lit へ切替）を同梱。
   - **`.vroidcustomitem` 直接書き出し（VRoid Studio）**: 純粋 Safe Rust の protobuf + ZIP 生成器により、検証済み `Socks` / `InnerTop` / `InnerBottom` プリセットの 2048×2048 UV 合成画像と 256×256 サムネイルをパッケージング（VRoid Studio 2.18.0 で実機インポート確認済み）。
-  - **テーマ基盤とリリースゲート**: `unuit 2.0.0` のデザイントークン（`site/unuit-theme.css`）および `unpm-build 1.2.0` による通知同期・脆弱性監査ゲート（`lace-cli gate --check` / `next-version`）を採用。
+  - **テーマ基盤とリリースゲート**: `unuit 2.0.0` のデザイントークン（`site/unuit-theme.css`）および `unpm-build 2.0.0` による通知同期・脆弱性監査ゲート（`lace-cli gate --check` / `next-version`）を採用。
   - **型紙印刷 (`@media print`)**: `Ctrl+P` や印刷ボタンで純白紙・純黒インクの1枚型紙として出力。
 
 ## ビルドと検証

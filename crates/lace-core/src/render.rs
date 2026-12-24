@@ -75,9 +75,41 @@ struct SynthesizedLayer {
 	opacity: f64,
 }
 
-/// Computes the canonical `[x, y, width, height]` `viewBox` and default export pixel dimensions.
+/// Maximum cumulative vector path commands permitted when synthesizing a single document.
+pub const MAX_TOTAL_RENDER_COMMANDS: usize = 250_000;
+
+/// Returns the true repeating period count (`1` or `2`) for a seamless [`Topology::Ribbon`].
+///
+/// Odd-division layers with alternating motifs or [`FriezeSymmetry::Glide`] flip parity across
+/// a single canonical period, so their true seamless tile spans 2 canonical periods (`512 × 320`).
 #[must_use]
-pub fn compute_view_box(doc: &LaceDocument, ribbon_three_periods: bool) -> ([f64; 4], [u32; 2]) {
+pub fn fundamental_ribbon_periods(doc: &LaceDocument) -> u32 {
+	if doc.topology != Topology::Ribbon || doc.ribbon_mode != RibbonMode::SeamlessTile {
+		return 1;
+	}
+	let needs_double = doc.layers.iter().any(|layer| {
+		if !layer.visible {
+			return false;
+		}
+		let is_discrete = !matches!(
+			layer.motif,
+			MotifSpec::Tatting {
+				kind: TattingKind::ScallopChain | TattingKind::ReseauMesh,
+				..
+			} | MotifSpec::Guilloche { .. }
+		);
+		if !is_discrete {
+			return false;
+		}
+		let sub = layer.divisions.clamp(1, 16);
+		let has_alternating = matches!(layer.motif, MotifSpec::Emblem { alternate: Some(_), .. });
+		let is_glide = layer.frieze == FriezeSymmetry::Glide;
+		(sub % 2 == 1) && (has_alternating || is_glide)
+	});
+	if needs_double { 2 } else { 1 }
+}
+
+fn compute_view_box_for_periods(doc: &LaceDocument, ribbon_periods: u32) -> ([f64; 4], [u32; 2]) {
 	match doc.topology {
 		Topology::Doily => (
 			[
@@ -90,9 +122,9 @@ pub fn compute_view_box(doc: &LaceDocument, ribbon_three_periods: bool) -> ([f64
 		),
 		Topology::Ribbon => match doc.ribbon_mode {
 			RibbonMode::SeamlessTile => {
-				let periods = if ribbon_three_periods { 3.0 } else { 1.0 };
-				let w = RIBBON_PERIOD_WIDTH * periods;
-				let px_w = if ribbon_three_periods { 1536 } else { 512 };
+				let periods = ribbon_periods.clamp(1, 16);
+				let w = RIBBON_PERIOD_WIDTH * f64::from(periods);
+				let px_w = periods * 512;
 				([0.0, -RIBBON_HEIGHT * 0.5, w, RIBBON_HEIGHT], [px_w, 640])
 			}
 			RibbonMode::CappedDivider => {
@@ -108,6 +140,18 @@ pub fn compute_view_box(doc: &LaceDocument, ribbon_three_periods: bool) -> ([f64
 	}
 }
 
+/// Computes the canonical `[x, y, width, height]` `viewBox` and default export pixel dimensions.
+#[must_use]
+pub fn compute_view_box(doc: &LaceDocument, ribbon_three_periods: bool) -> ([f64; 4], [u32; 2]) {
+	let tile_periods = fundamental_ribbon_periods(doc);
+	let visible_periods = if ribbon_three_periods {
+		(tile_periods * 3).min(16)
+	} else {
+		tile_periods
+	};
+	compute_view_box_for_periods(doc, visible_periods)
+}
+
 /// Renders the interactive studio stage (pure artwork inner SVG + separate non-destructive unit-guide overlay).
 #[must_use]
 pub fn render_stage(
@@ -117,8 +161,14 @@ pub fn render_stage(
 	show_unit_guide: bool,
 	ribbon_three_periods_preview: bool,
 ) -> StageRender {
-	let (view_box, recommended_size) = compute_view_box(doc, ribbon_three_periods_preview);
-	let (layers, missing_assets) = synthesize_document(doc, fonts, ribbon_three_periods_preview);
+	let tile_periods = fundamental_ribbon_periods(doc);
+	let visible_periods = if ribbon_three_periods_preview {
+		(tile_periods * 3).min(16)
+	} else {
+		tile_periods
+	};
+	let (view_box, recommended_size) = compute_view_box_for_periods(doc, visible_periods);
+	let (layers, missing_assets) = synthesize_document(doc, fonts, visible_periods);
 
 	let mut artwork = String::with_capacity(layers.len() * 1024);
 	let mut total_cmds = 0_usize;
@@ -156,15 +206,38 @@ pub fn render_stage(
 /// Never includes editor guides, selection badges, or private assets.
 #[must_use]
 pub fn render_export_svg(doc: &LaceDocument, fonts: &FontRegistry, opts: &ExportSvgOptions) -> String {
-	let three = doc.topology == Topology::Ribbon && doc.ribbon_mode == RibbonMode::SeamlessTile && opts.ribbon_three_periods;
-	let (vb, default_px) = compute_view_box(doc, three);
+	let is_seamless_ribbon = doc.topology == Topology::Ribbon && doc.ribbon_mode == RibbonMode::SeamlessTile;
+	let visible_periods = if is_seamless_ribbon {
+		let tile_periods = fundamental_ribbon_periods(doc);
+		if opts.ribbon_three_periods {
+			(tile_periods * 3).min(16)
+		} else if let Some((px_w, px_h)) = opts.pixel_size
+			&& px_w > 0
+			&& px_h > 0
+		{
+			let tile_ratio = (RIBBON_PERIOD_WIDTH * f64::from(tile_periods)) / RIBBON_HEIGHT;
+			let target_ratio = f64::from(px_w) / f64::from(px_h);
+			let tiles = (target_ratio / tile_ratio).round().clamp(1.0, 16.0) as u32;
+			(tiles * tile_periods).min(16)
+		} else {
+			tile_periods
+		}
+	} else {
+		1
+	};
+	let (vb, default_px) = compute_view_box_for_periods(doc, visible_periods);
 	let (px_w, px_h) = opts.pixel_size.unwrap_or((default_px[0], default_px[1]));
-	let (layers, _) = synthesize_document(doc, fonts, three);
+	let (layers, _) = synthesize_document(doc, fonts, visible_periods);
+	let par_attr = if is_seamless_ribbon && opts.pixel_size.is_some() {
+		" preserveAspectRatio=\"none\""
+	} else {
+		""
+	};
 
 	let mut svg = String::with_capacity(layers.len() * 1024 + 512);
 	let _ = write!(
 		svg,
-		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{px_w}\" height=\"{px_h}\" viewBox=\"{:.2} {:.2} {:.2} {:.2}\">",
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{px_w}\" height=\"{px_h}\" viewBox=\"{:.2} {:.2} {:.2} {:.2}\"{par_attr}>",
 		vb[0], vb[1], vb[2], vb[3]
 	);
 
@@ -297,22 +370,30 @@ fn write_layer_svg_element(out: &mut String, syn: &SynthesizedLayer, mode: SvgCo
 	out.push_str("/>");
 }
 
-fn synthesize_document(
-	doc: &LaceDocument,
-	fonts: &FontRegistry,
-	ribbon_three_periods: bool,
-) -> (Vec<SynthesizedLayer>, Vec<MissingAssetNotice>) {
+fn synthesize_document(doc: &LaceDocument, fonts: &FontRegistry, ribbon_periods: u32) -> (Vec<SynthesizedLayer>, Vec<MissingAssetNotice>) {
 	let mut out = Vec::with_capacity(doc.layers.len());
 	let mut missing = Vec::new();
+	let mut total_cmds = 0_usize;
 
 	for layer in &doc.layers {
 		if !layer.visible {
 			continue;
 		}
-		let path = match synthesize_layer_geometry(doc, layer, fonts, ribbon_three_periods, &mut missing) {
+		let path = match synthesize_layer_geometry(doc, layer, fonts, ribbon_periods, &mut missing) {
 			Some(p) if !p.is_empty() => p,
 			_ => continue,
 		};
+		let next_total = total_cmds.saturating_add(path.cmds.len());
+		if next_total > MAX_TOTAL_RENDER_COMMANDS {
+			missing.push(MissingAssetNotice {
+				layer_id: layer.id,
+				layer_name: layer.name.clone(),
+				kind: "command-limit",
+				detail: format!("Exceeded {MAX_TOTAL_RENDER_COMMANDS} total path commands"),
+			});
+			continue;
+		}
+		total_cmds = next_total;
 		out.push(SynthesizedLayer {
 			id: layer.id,
 			path,
@@ -329,7 +410,7 @@ fn synthesize_layer_geometry(
 	doc: &LaceDocument,
 	layer: &LaceLayer,
 	fonts: &FontRegistry,
-	ribbon_three_periods: bool,
+	ribbon_periods: u32,
 	missing: &mut Vec<MissingAssetNotice>,
 ) -> Option<BezierPath> {
 	// Continuous mathematical / needlework structures adapt directly to the topology curve!
@@ -339,14 +420,14 @@ fn synthesize_layer_geometry(
 			picots,
 			openness,
 		} => {
-			return Some(synthesize_scallop_chain(doc, layer, *picots, *openness, ribbon_three_periods));
+			return Some(synthesize_scallop_chain(doc, layer, *picots, *openness, ribbon_periods));
 		}
 		MotifSpec::Tatting {
 			kind: TattingKind::ReseauMesh,
 			picots,
 			openness,
 		} => {
-			return Some(synthesize_reseau_mesh(doc, layer, *picots, *openness, ribbon_three_periods));
+			return Some(synthesize_reseau_mesh(doc, layer, *picots, *openness, ribbon_periods));
 		}
 		MotifSpec::Guilloche {
 			kind,
@@ -361,7 +442,7 @@ fn synthesize_layer_geometry(
 				*lobes,
 				*modulation,
 				*harmonic,
-				ribbon_three_periods,
+				ribbon_periods,
 			));
 		}
 		_ => {}
@@ -388,7 +469,7 @@ fn synthesize_layer_geometry(
 
 	Some(match doc.topology {
 		Topology::Doily => place_discrete_doily(layer, &p_unit, a_unit.as_ref()),
-		Topology::Ribbon => place_discrete_ribbon(doc, layer, &p_unit, a_unit.as_ref(), ribbon_three_periods),
+		Topology::Ribbon => place_discrete_ribbon(doc, layer, &p_unit, a_unit.as_ref(), ribbon_periods),
 		Topology::Frame => place_discrete_frame(doc, layer, &p_unit, a_unit.as_ref()),
 	})
 }
@@ -579,7 +660,7 @@ fn place_discrete_ribbon(
 	layer: &LaceLayer,
 	primary: &BezierPath,
 	alternate: Option<&BezierPath>,
-	three_periods: bool,
+	ribbon_periods: u32,
 ) -> BezierPath {
 	let mut out = BezierPath::new();
 	let sub = layer.divisions.clamp(1, 16);
@@ -587,21 +668,15 @@ fn place_discrete_ribbon(
 	let phase_x = (layer.phase_deg / 360.0) * RIBBON_PERIOD_WIDTH + layer.tangential_shift;
 
 	let (period_start, period_end) = match doc.ribbon_mode {
-		// Wrap neighbor periods [-1, 0, +1] (or [-1..=3] when viewing 3 periods) so boundaries match seamlessly!
-		RibbonMode::SeamlessTile => {
-			if three_periods {
-				(-1_i32, 3_i32)
-			} else {
-				(-1_i32, 1_i32)
-			}
-		}
+		// Wrap neighbor periods [-1, ..., ribbon_periods] so boundaries match seamlessly!
+		RibbonMode::SeamlessTile => (-1_i32, ribbon_periods.clamp(1, 16).cast_signed()),
 		RibbonMode::CappedDivider => (0_i32, doc.ribbon_span_periods.clamp(2, 10).cast_signed() - 1),
 	};
 
-	let mut global_idx = 0_i32;
 	for p in period_start..=period_end {
 		let base_x = f64::from(p) * RIBBON_PERIOD_WIDTH;
 		for k in 0..sub {
+			let global_idx = p * sub.cast_signed() + k.cast_signed();
 			let unit = if global_idx.rem_euclid(2) == 1
 				&& let Some(alt) = alternate
 			{
@@ -653,7 +728,6 @@ fn place_discrete_ribbon(
 					}
 				}
 			}
-			global_idx += 1;
 		}
 	}
 
@@ -755,7 +829,7 @@ fn place_discrete_frame(doc: &LaceDocument, layer: &LaceLayer, primary: &BezierP
 	out
 }
 
-fn synthesize_scallop_chain(doc: &LaceDocument, layer: &LaceLayer, picots: u32, openness: f64, three_periods: bool) -> BezierPath {
+fn synthesize_scallop_chain(doc: &LaceDocument, layer: &LaceLayer, picots: u32, openness: f64, ribbon_periods: u32) -> BezierPath {
 	let mut p = BezierPath::new();
 	let amp = 26.0 * layer.scale * openness.clamp(0.3, 1.6);
 	let n_picots = picots.clamp(0, 16);
@@ -804,13 +878,7 @@ fn synthesize_scallop_chain(doc: &LaceDocument, layer: &LaceLayer, picots: u32, 
 			let sub = layer.divisions.clamp(1, 16);
 			let step = RIBBON_PERIOD_WIDTH / f64::from(sub);
 			let (p_start, p_end) = match doc.ribbon_mode {
-				RibbonMode::SeamlessTile => {
-					if three_periods {
-						(-1_i32, 3_i32)
-					} else {
-						(-1_i32, 1_i32)
-					}
-				}
+				RibbonMode::SeamlessTile => (-1_i32, ribbon_periods.clamp(1, 16).cast_signed()),
 				RibbonMode::CappedDivider => (0_i32, doc.ribbon_span_periods.clamp(2, 10).cast_signed() - 1),
 			};
 			let signs: &[f64] = if matches!(layer.frieze, FriezeSymmetry::Jump | FriezeSymmetry::SpinningSidle) && layer.radius.abs() > 1e-2
@@ -948,7 +1016,7 @@ fn add_scallop_edge(p: &mut BezierPath, a: Vec2, b: Vec2, normal: Vec2, segs: u3
 	}
 }
 
-fn synthesize_reseau_mesh(doc: &LaceDocument, layer: &LaceLayer, rings_param: u32, openness: f64, three_periods: bool) -> BezierPath {
+fn synthesize_reseau_mesh(doc: &LaceDocument, layer: &LaceLayer, rings_param: u32, openness: f64, ribbon_periods: u32) -> BezierPath {
 	let mut p = BezierPath::new();
 	let band = 48.0 * layer.scale * openness.clamp(0.4, 1.6);
 	let rows = rings_param.clamp(2, 8);
@@ -986,13 +1054,7 @@ fn synthesize_reseau_mesh(doc: &LaceDocument, layer: &LaceLayer, rings_param: u3
 			let dy = (band * 2.0) / f64::from(rows);
 			let y_top = layer.radius - band;
 			let (p_start, p_end) = match doc.ribbon_mode {
-				RibbonMode::SeamlessTile => {
-					if three_periods {
-						(-1_i32, 3_i32)
-					} else {
-						(-1_i32, 1_i32)
-					}
-				}
+				RibbonMode::SeamlessTile => (-1_i32, ribbon_periods.clamp(1, 16).cast_signed()),
 				RibbonMode::CappedDivider => (0_i32, doc.ribbon_span_periods.clamp(2, 10).cast_signed() - 1),
 			};
 
@@ -1040,7 +1102,7 @@ fn synthesize_guilloche(
 	lobes: u32,
 	modulation: f64,
 	harmonic: u32,
-	three_periods: bool,
+	ribbon_periods: u32,
 ) -> BezierPath {
 	let mut p = BezierPath::new();
 	let k = f64::from(lobes.clamp(2, 48));
@@ -1096,13 +1158,10 @@ fn synthesize_guilloche(
 				_ => 2,
 			};
 			let (x_min, x_max) = match doc.ribbon_mode {
-				RibbonMode::SeamlessTile => {
-					if three_periods {
-						(-RIBBON_PERIOD_WIDTH, RIBBON_PERIOD_WIDTH * 4.0)
-					} else {
-						(-RIBBON_PERIOD_WIDTH, RIBBON_PERIOD_WIDTH * 2.0)
-					}
-				}
+				RibbonMode::SeamlessTile => (
+					-RIBBON_PERIOD_WIDTH,
+					RIBBON_PERIOD_WIDTH * f64::from(ribbon_periods.clamp(1, 16) + 1),
+				),
 				RibbonMode::CappedDivider => (0.0, f64::from(doc.ribbon_span_periods.clamp(2, 10)) * RIBBON_PERIOD_WIDTH),
 			};
 			let signs: &[f64] = if matches!(layer.frieze, FriezeSymmetry::Jump | FriezeSymmetry::SpinningSidle) && layer.radius.abs() > 1e-2

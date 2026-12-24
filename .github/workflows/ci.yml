@@ -23,10 +23,27 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Run pedantic Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Check wasm32-unknown-unknown target
-        run: cargo check -p lace-wasm --target wasm32-unknown-unknown --release
+        run: cargo check -p lace-wasm --target wasm32-unknown-unknown --release --locked
       - name: Run unit & license parity tests
-        run: cargo test --workspace
-      - name: Run CLI preset, theme & unpm-build notice gate verification
-        run: cargo run -p lace-cli -- verify
+        run: cargo test --workspace --locked
+      - name: Install pinned wasm-pack v0.15.0
+        run: |
+          curl -fsSL "https://github.com/rustwasm/wasm-pack/releases/download/v0.15.0/wasm-pack-v0.15.0-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C /tmp
+          sudo mv /tmp/wasm-pack-v0.15.0-x86_64-unknown-linux-musl/wasm-pack /usr/local/bin/wasm-pack
+      - name: Build WASM release bundle and check size budget
+        run: |
+          wasm-pack build crates/lace-wasm --target web --release --out-dir ../../site/pkg
+          wasm_size="$(stat -c%s site/pkg/lace_wasm_bg.wasm)"
+          echo "lace_wasm_bg.wasm size: ${wasm_size} bytes"
+          if [ "$wasm_size" -ge 1048576 ]; then
+            echo "::error::lace_wasm_bg.wasm exceeds 1 MiB budget (${wasm_size} bytes)"
+            exit 1
+          elif [ "$wasm_size" -ge 786432 ]; then
+            echo "::warning::lace_wasm_bg.wasm exceeds 750 KiB warning threshold (${wasm_size} bytes)"
+          fi
+      - name: Run CLI preset, theme & notice gate verification
+        run: |
+          cargo run --locked -p lace-cli -- verify
+          cargo run --locked -p lace-cli -- gate --check --notices-only

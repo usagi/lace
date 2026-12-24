@@ -25,10 +25,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
+          components: rustfmt, clippy
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - name: Install wasm-pack
-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+      - name: Install pinned wasm-pack v0.15.0
+        run: |
+          curl -fsSL "https://github.com/rustwasm/wasm-pack/releases/download/v0.15.0/wasm-pack-v0.15.0-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C /tmp
+          sudo mv /tmp/wasm-pack-v0.15.0-x86_64-unknown-linux-musl/wasm-pack /usr/local/bin/wasm-pack
+      - name: Run formatting, clippy, and unit tests before deploy
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
       - name: Build WASM bundle into site/pkg
         run: |
           wasm-pack build crates/lace-wasm --target web --release --out-dir ../../site/pkg
@@ -36,14 +44,22 @@ jobs:
           cp site/THIRD_PARTY_NOTICES.txt site/pkg/LICENSE
           if ! grep -q '@license MIT' site/pkg/lace_wasm.js; then
             tmp_js="$(mktemp)"
-            printf '/* @license MIT - U.N. Lace Design Studio 2.1.0 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */\n' > "$tmp_js"
+            printf '/* @license MIT - U.N. Lace Design Studio 2.1.1 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */\n' > "$tmp_js"
             cat site/pkg/lace_wasm.js >> "$tmp_js"
             mv "$tmp_js" site/pkg/lace_wasm.js
           fi
+          wasm_size="$(stat -c%s site/pkg/lace_wasm_bg.wasm)"
+          echo "lace_wasm_bg.wasm size: ${wasm_size} bytes"
+          if [ "$wasm_size" -ge 1048576 ]; then
+            echo "::error::lace_wasm_bg.wasm exceeds 1 MiB budget (${wasm_size} bytes)"
+            exit 1
+          elif [ "$wasm_size" -ge 786432 ]; then
+            echo "::warning::lace_wasm_bg.wasm exceeds 750 KiB warning threshold (${wasm_size} bytes)"
+          fi
       - name: Verify Pages license & notice artifacts before upload
         run: |
-          cargo test --workspace
-          cargo run -p lace-cli -- verify
+          cargo run --locked -p lace-cli -- verify
+          cargo run --locked -p lace-cli -- gate --check --notices-only
           for f in site/LICENSE site/unuit-theme.css site/licenses.html site/THIRD_PARTY_NOTICES.txt site/pkg/LICENSE site/fonts/ElsieSwashCaps-OFL.txt site/fonts/Parisienne-OFL.txt site/fonts/CinzelDecorative-OFL.txt; do
             test -s "$f" || { echo "Missing or empty required Pages notice file: $f" >&2; exit 1; }
           done

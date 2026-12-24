@@ -74,13 +74,42 @@ fn deterministic_guid(key: &str) -> String {
 	format!("{hi:016x}{lo:016x}")
 }
 
-fn fnv1a_64(prefix: &str, key: &str) -> u64 {
+fn fnv1a_64_bytes(prefix: &str, data: &[u8]) -> u64 {
 	let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-	for b in prefix.bytes().chain(key.bytes()) {
+	for b in prefix.bytes().chain(data.iter().copied()) {
 		h ^= u64::from(b);
 		h = h.wrapping_mul(0x0100_0000_01b3);
 	}
 	h
+}
+
+fn fnv1a_64(prefix: &str, key: &str) -> u64 {
+	fnv1a_64_bytes(prefix, key.as_bytes())
+}
+
+fn content_variant_hex(rgba: &[u8], width: u32, height: u32, opts: &UnityPackageOptions) -> String {
+	let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+	let mut mix = |bytes: &[u8]| {
+		for &b in bytes {
+			h ^= u64::from(b);
+			h = h.wrapping_mul(0x0100_0000_01b3);
+		}
+	};
+	mix(b"unlace:pkg-variant:");
+	mix(&width.to_le_bytes());
+	mix(&height.to_le_bytes());
+	mix(&[
+		u8::from(opts.wrap_u_repeat),
+		u8::from(opts.include_normal_map),
+		match opts.material_preset {
+			UnityMaterialPreset::StandardCutout => 0,
+			UnityMaterialPreset::StandardFade => 1,
+			UnityMaterialPreset::LilToonCutout => 2,
+			UnityMaterialPreset::LilToonTransparent => 3,
+		},
+	]);
+	mix(rgba);
+	format!("{:08x}", h as u32)
 }
 
 fn sanitize_slug(raw: &str) -> String {
@@ -383,26 +412,19 @@ enum TextureKind {
 
 fn folder_meta_yaml(guid: &str) -> String {
 	format!(
-		"fileFormatVersion: 2\n\
-guid: {guid}\n\
-folderAsset: yes\n\
-DefaultImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
+		"fileFormatVersion: 2\nguid: {guid}\nfolderAsset: yes\nDefaultImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
 	)
 }
 
 fn native_meta_yaml(guid: &str) -> String {
 	format!(
-		"fileFormatVersion: 2\n\
-guid: {guid}\n\
-NativeFormatImporter:\n  externalObjects: {{}}\n  mainObjectFileID: 2100000\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
+		"fileFormatVersion: 2\nguid: {guid}\nNativeFormatImporter:\n  externalObjects: {{}}\n  mainObjectFileID: 2100000\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
 	)
 }
 
 fn text_meta_yaml(guid: &str) -> String {
 	format!(
-		"fileFormatVersion: 2\n\
-guid: {guid}\n\
-TextScriptImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
+		"fileFormatVersion: 2\nguid: {guid}\nTextScriptImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
 	)
 }
 
@@ -413,88 +435,89 @@ fn texture_meta_yaml(guid: &str, kind: TextureKind, wrap_u_repeat: bool, max_siz
 		TextureKind::Normal => (1, 0, 0, 0, 0),
 		TextureKind::LinearMask => (0, 0, 0, 0, 0),
 	};
+	let linear_tex = i32::from(srgb == 0);
 	let clamped_max = max_size.clamp(256, 8192);
 	format!(
-		"fileFormatVersion: 2\n\
-guid: {guid}\n\
-TextureImporter:\n\
-  internalIDToNameTable: []\n\
-  externalObjects: {{}}\n\
-  serializedVersion: 12\n\
-  mipmaps:\n\
-    mipMapMode: 0\n\
-    enableMipMap: 1\n\
-    sRGBTexture: {srgb}\n\
-    linearTexture: {}\n\
-    fadeOut: 0\n\
-    borderMipMap: 0\n\
-    mipMapsPreserveCoverage: {preserve_cov}\n\
-    alphaTestReferenceValue: 0.5\n\
-    mipMapFadeDistanceStart: 1\n\
-    mipMapFadeDistanceEnd: 3\n\
-  bumpmap:\n\
-    convertToNormalMap: 0\n\
-    externalNormalMap: 0\n\
-    heightScale: 0.25\n\
-    normalMapFilter: 0\n\
-  isReadable: 0\n\
-  streamingMipmaps: 0\n\
-  streamingMipmapsPriority: 0\n\
-  grayScaleToAlpha: 0\n\
-  generateCubemap: 6\n\
-  cubemapConvolution: 0\n\
-  seamlessCubemap: 0\n\
-  textureFormat: 1\n\
-  maxTextureSize: {clamped_max}\n\
-  textureSettings:\n\
-    serializedVersion: 2\n\
-    filterMode: 1\n\
-    aniso: 4\n\
-    mipBias: 0\n\
-    wrapU: {wrap_u}\n\
-    wrapV: 1\n\
-    wrapW: 1\n\
-  nPOTScale: 0\n\
-  lightmap: 0\n\
-  compressionQuality: 50\n\
-  spriteMode: 0\n\
-  spriteExtrude: 1\n\
-  spriteMeshType: 1\n\
-  alignment: 0\n\
-  spritePivot: {{x: 0.5, y: 0.5}}\n\
-  spritePixelsToUnits: 100\n\
-  spriteBorder: {{x: 0, y: 0, z: 0, w: 0}}\n\
-  spriteGenerateFallbackPhysicsShape: 1\n\
-  alphaUsage: {alpha_usage}\n\
-  alphaIsTransparency: {alpha_is_trans}\n\
-  spriteTessellationDetail: -1\n\
-  textureType: {texture_type}\n\
-  textureShape: 1\n\
-  singleChannelComponent: 0\n\
-  flipbookRows: 1\n\
-  flipbookColumns: 1\n\
-  maxTextureSizeSet: 0\n\
-  compressionQualitySet: 0\n\
-  textureFormatSet: 0\n\
-  ignorePngGamma: 0\n\
-  applyGammaDecoding: 0\n\
-  platformSettings:\n\
-  - serializedVersion: 3\n\
-    buildTarget: DefaultTexturePlatform\n\
-    maxTextureSize: {clamped_max}\n\
-    resizeAlgorithm: 0\n\
-    textureFormat: -1\n\
-    textureCompression: 1\n\
-    compressionQuality: 50\n\
-    crunchedCompression: 0\n\
-    allowsAlphaSplitting: 0\n\
-    overridden: 0\n\
-    androidETC2FallbackOverride: 0\n\
-    forceMaximumCompressionQualityCompression: 0\n\
-  userData: \n\
-  assetBundleName: \n\
-  assetBundleVariant: \n",
-		i32::from(srgb == 0)
+		"fileFormatVersion: 2
+guid: {guid}
+TextureImporter:
+  internalIDToNameTable: []
+  externalObjects: {{}}
+  serializedVersion: 12
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 1
+    sRGBTexture: {srgb}
+    linearTexture: {linear_tex}
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: {preserve_cov}
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: {clamped_max}
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 4
+    mipBias: 0
+    wrapU: {wrap_u}
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 0
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {{x: 0.5, y: 0.5}}
+  spritePixelsToUnits: 100
+  spriteBorder: {{x: 0, y: 0, z: 0, w: 0}}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: {alpha_usage}
+  alphaIsTransparency: {alpha_is_trans}
+  spriteTessellationDetail: -1
+  textureType: {texture_type}
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  platformSettings:
+  - serializedVersion: 3
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: {clamped_max}
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQualityCompression: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+"
 	)
 }
 
@@ -515,112 +538,115 @@ fn material_yaml(
 	normal_strength: f32,
 ) -> String {
 	let is_cutout = preset.is_cutout();
-	let (mode, src_blend, dst_blend, zwrite, render_queue, keywords, render_type) = if is_cutout {
+	let (mode, src_blend, dst_blend, zwrite, render_queue, base_keyword, render_type) = if is_cutout {
 		(1, 1, 0, 1, 2450, "_ALPHATEST_ON", "TransparentCutout")
 	} else {
 		(2, 5, 10, 0, 3000, "_ALPHABLEND_ON", "Transparent")
 	};
 	let use_bump = i32::from(normal_guid.is_some());
-	let extra_keywords = if normal_guid.is_some() {
-		format!("{keywords} _NORMALMAP")
+	let keyword_items = if normal_guid.is_some() {
+		format!("  - {base_keyword}\n  - _NORMALMAP\n")
 	} else {
-		keywords.to_string()
+		format!("  - {base_keyword}\n")
 	};
 	let bump_scale = (normal_strength / 1.8).clamp(0.1, 3.0);
 	let alpha_mask_block = if preset.is_liltoon_ready() {
+		let mask_ref = tex_ref(Some(mask_guid));
 		format!(
-			"    - _AlphaMask:\n\
-        m_Texture: {}\n\
-        m_Scale: {{x: 1, y: 1}}\n\
-        m_Offset: {{x: 0, y: 0}}\n",
-			tex_ref(Some(mask_guid))
+			"    - _AlphaMask:
+        m_Texture: {mask_ref}
+        m_Scale: {{x: 1, y: 1}}
+        m_Offset: {{x: 0, y: 0}}
+"
 		)
 	} else {
 		String::new()
 	};
 	let liltoon_floats = if preset.is_liltoon_ready() {
+		let trans_mode = i32::from(!is_cutout);
 		format!(
-			"    - _AlphaMaskMode: 1\n\
-    - _Cull: 0\n\
-    - _TransparentMode: {}\n\
-    - _UseBumpMap: {use_bump}\n",
-			i32::from(!is_cutout)
+			"    - _AlphaMaskMode: 1
+    - _Cull: 0
+    - _TransparentMode: {trans_mode}
+    - _UseBumpMap: {use_bump}
+"
 		)
 	} else {
 		String::new()
 	};
+	let normal_ref = tex_ref(normal_guid);
+	let albedo_ref = tex_ref(Some(albedo_guid));
+	let height_ref = tex_ref(height_guid);
+	let shader_guid = UNITY_STANDARD_SHADER_GUID;
 
 	format!(
-		"%YAML 1.1\n\
-%TAG !u! tag:unity3d.com,2011:\n\
---- !u!21 &2100000\n\
-Material:\n\
-  serializedVersion: 8\n\
-  m_ObjectHideFlags: 0\n\
-  m_CorrespondingSourceObject: {{fileID: 0}}\n\
-  m_PrefabInstance: {{fileID: 0}}\n\
-  m_PrefabAsset: {{fileID: 0}}\n\
-  m_Name: {mat_name}\n\
-  m_Shader: {{fileID: 46, guid: {UNITY_STANDARD_SHADER_GUID}, type: 0}}\n\
-  m_ValidKeywords:\n\
-  - {extra_keywords}\n\
-  m_InvalidKeywords: []\n\
-  m_LightmapFlags: 4\n\
-  m_EnableInstancingVariants: 0\n\
-  m_DoubleSidedGI: 0\n\
-  m_CustomRenderQueue: {render_queue}\n\
-  stringTagMap:\n\
-    RenderType: {render_type}\n\
-  disabledShaderPasses: []\n\
-  m_SavedProperties:\n\
-    serializedVersion: 3\n\
-    m_TexEnvs:\n\
-    - _BumpMap:\n\
-        m_Texture: {}\n\
-        m_Scale: {{x: 1, y: 1}}\n\
-        m_Offset: {{x: 0, y: 0}}\n\
-    - _MainTex:\n\
-        m_Texture: {}\n\
-        m_Scale: {{x: 1, y: 1}}\n\
-        m_Offset: {{x: 0, y: 0}}\n\
-    - _ParallaxMap:\n\
-        m_Texture: {}\n\
-        m_Scale: {{x: 1, y: 1}}\n\
-        m_Offset: {{x: 0, y: 0}}\n\
-{alpha_mask_block}\
-    m_Floats:\n\
-    - _BumpScale: {bump_scale:.2}\n\
-    - _Cutoff: 0.45\n\
-    - _DstBlend: {dst_blend}\n\
-    - _Glossiness: 0.12\n\
-    - _Metallic: 0\n\
-    - _Mode: {mode}\n\
-    - _Parallax: 0.015\n\
-    - _SrcBlend: {src_blend}\n\
-    - _ZWrite: {zwrite}\n\
-{liltoon_floats}\
-    m_Colors:\n\
-    - _Color: {{r: 1, g: 1, b: 1, a: 1}}\n\
-    - _EmissionColor: {{r: 0, g: 0, b: 0, a: 1}}\n",
-		tex_ref(normal_guid),
-		tex_ref(Some(albedo_guid)),
-		tex_ref(height_guid),
+		"%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {{fileID: 0}}
+  m_PrefabInstance: {{fileID: 0}}
+  m_PrefabAsset: {{fileID: 0}}
+  m_Name: {mat_name}
+  m_Shader: {{fileID: 46, guid: {shader_guid}, type: 0}}
+  m_ValidKeywords:
+{keyword_items}  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: {render_queue}
+  stringTagMap:
+    RenderType: {render_type}
+  disabledShaderPasses: []
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BumpMap:
+        m_Texture: {normal_ref}
+        m_Scale: {{x: 1, y: 1}}
+        m_Offset: {{x: 0, y: 0}}
+    - _MainTex:
+        m_Texture: {albedo_ref}
+        m_Scale: {{x: 1, y: 1}}
+        m_Offset: {{x: 0, y: 0}}
+    - _ParallaxMap:
+        m_Texture: {height_ref}
+        m_Scale: {{x: 1, y: 1}}
+        m_Offset: {{x: 0, y: 0}}
+{alpha_mask_block}    m_Floats:
+    - _BumpScale: {bump_scale:.2}
+    - _Cutoff: 0.45
+    - _DstBlend: {dst_blend}
+    - _Glossiness: 0.12
+    - _Metallic: 0
+    - _Mode: {mode}
+    - _Parallax: 0.015
+    - _SrcBlend: {src_blend}
+    - _ZWrite: {zwrite}
+{liltoon_floats}    m_Colors:
+    - _Color: {{r: 1, g: 1, b: 1, a: 1}}
+    - _EmissionColor: {{r: 0, g: 0, b: 0, a: 1}}
+"
 	)
 }
 
-fn readme_text(opts: &UnityPackageOptions, slug: &str, width: u32, height: u32, files: &[String]) -> String {
+fn readme_text(opts: &UnityPackageOptions, pkg_dir: &str, width: u32, height: u32, files: &[String]) -> String {
 	let wrap_desc = if opts.wrap_u_repeat {
 		"wrapU: Repeat (0) / wrapV: Clamp (1)  [Seamless Ribbon]"
 	} else {
 		"wrapU: Clamp (1) / wrapV: Clamp (1)  [Doily / Frame]"
 	};
 	let shader_note = if opts.material_preset.is_liltoon_ready() {
-		"Material uses Unity's built-in Standard shader as a safe fallback so it never imports pink.\n\
-		 When your project has lilToon installed, simply change the Material's Shader dropdown to\n\
+		"Material uses Unity's built-in Standard shader (Built-in Render Pipeline / VRChat)\n\
+		 as a safe fallback so it never imports pink when lilToon is absent.\n\
+		 When your project has lilToon installed, switch the Material's Shader dropdown to\n\
 		 `lilToon` (Cutout or Transparent): _MainTex, _BumpMap, _AlphaMask, _Cutoff, and _Cull=0\n\
-		 are already pre-assigned.\n"
+		 are already pre-assigned. In URP projects, convert or switch the shader to URP/Lit.\n"
 	} else {
-		"Material uses Unity's built-in Standard shader and works immediately in any Unity/VRChat project.\n"
+		"Material uses Unity's built-in Standard shader (Built-in Render Pipeline / VRChat).\n\
+		 In URP projects, convert the material or switch its shader to URP/Lit.\n"
 	};
 	let mut file_lines = String::new();
 	for f in files {
@@ -632,7 +658,7 @@ fn readme_text(opts: &UnityPackageOptions, slug: &str, width: u32, height: u32, 
 		"U.N. Lace Design Studio — Avatar Costume Package\n\
 		 =================================================\n\n\
 		 Title:       {}\n\
-		 Asset Root:  Assets/UNLace/{slug}/\n\
+		 Asset Root:  {pkg_dir}/\n\
 		 Resolution:  {width} x {height} px\n\
 		 Wrap Mode:   {wrap_desc}\n\
 		 Material:    {}\n\n\
@@ -728,8 +754,9 @@ pub fn build_unity_package(rgba: &[u8], width: u32, height: u32, opts: &UnityPac
 	}
 
 	let slug = sanitize_slug(&opts.slug);
+	let variant = content_variant_hex(rgba, width, height, opts);
 	let root_dir = "Assets/UNLace";
-	let pkg_dir = format!("{root_dir}/{slug}");
+	let pkg_dir = format!("{root_dir}/{slug}_{variant}");
 	let max_size = width.max(height);
 
 	let albedo_path = format!("{pkg_dir}/Lace_{slug}_AlbedoAlpha.png");
@@ -776,7 +803,7 @@ pub fn build_unity_package(rgba: &[u8], width: u32, height: u32, opts: &UnityPac
 		relief.as_ref().map(|_| height_guid.as_str()),
 		opts.normal_strength,
 	);
-	let readme = readme_text(opts, &slug, width, height, &included_files);
+	let readme = readme_text(opts, &pkg_dir, width, height, &included_files);
 
 	let mut tar = TarBuilder::new();
 	tar.append_unity_entry(&root_guid, root_dir, &folder_meta_yaml(&root_guid), None)?;
@@ -963,16 +990,48 @@ mod tests {
 		}
 
 		let albedo_meta = std::str::from_utf8(&ribbon[&format!("{albedo_guid}/asset.meta")]).unwrap();
-		assert!(albedo_meta.contains("wrapU: 0") && albedo_meta.contains("wrapV: 1"));
-		assert!(albedo_meta.contains("mipMapsPreserveCoverage: 1"));
+		assert!(albedo_meta.contains("\n  mipmaps:\n"));
+		assert!(albedo_meta.contains("\n    sRGBTexture: 1\n"));
+		assert!(albedo_meta.contains("\n    mipMapsPreserveCoverage: 1\n"));
+		assert!(albedo_meta.contains("\n  textureSettings:\n"));
+		assert!(albedo_meta.contains("\n    wrapU: 0\n"));
+		assert!(albedo_meta.contains("\n    wrapV: 1\n"));
 
 		let normal_meta = std::str::from_utf8(&ribbon[&format!("{normal_guid}/asset.meta")]).unwrap();
-		assert!(normal_meta.contains("textureType: 1") && normal_meta.contains("wrapU: 0"));
+		assert!(normal_meta.contains("\n  textureType: 1\n") && normal_meta.contains("\n    wrapU: 0\n"));
 
 		let mat = std::str::from_utf8(&ribbon[&format!("{mat_guid}/asset")]).unwrap();
 		assert!(mat.contains(&albedo_guid) && mat.contains(&mask_guid) && mat.contains(&normal_guid) && mat.contains(&height_guid));
 		assert!(mat.contains(UNITY_STANDARD_SHADER_GUID));
-		assert!(mat.contains("_AlphaMask:") && mat.contains("_UseBumpMap: 1"));
+		assert!(mat.contains("\n  m_ValidKeywords:\n  - _ALPHATEST_ON\n  - _NORMALMAP\n"));
+		assert!(!mat.contains("- _ALPHATEST_ON _NORMALMAP"));
+		assert!(mat.contains("\n  m_SavedProperties:\n    serializedVersion: 3\n    m_TexEnvs:\n    - _BumpMap:\n        m_Texture: "));
+		assert!(mat.contains("\n    - _AlphaMask:\n        m_Texture: ") && mat.contains("\n    - _UseBumpMap: 1\n"));
+
+		// Distinct artworks sharing the exact same slug must never collide on Unity GUIDs or folders
+		let mut rgba_alt = rgba.clone();
+		rgba_alt[0] = 123;
+		rgba_alt[3] = 200;
+		let alt_bytes = build_unity_package(
+			&rgba_alt,
+			w,
+			h,
+			&UnityPackageOptions {
+				slug: "Rabbit Moon Cuff!".to_string(),
+				title: "Rabbit Moon Cuff".to_string(),
+				wrap_u_repeat: true,
+				material_preset: UnityMaterialPreset::LilToonCutout,
+				include_normal_map: true,
+				normal_strength: 1.8,
+			},
+		)
+		.expect("build distinct ribbon unitypackage");
+		let alt = parse_tar_entries(&alt_bytes);
+		let alt_albedo_guid = find_guid_by_suffix(&alt, "_AlbedoAlpha.png");
+		assert_ne!(albedo_guid, alt_albedo_guid, "distinct artworks must produce distinct GUIDs");
+		let orig_path = std::str::from_utf8(&ribbon[&format!("{albedo_guid}/pathname")]).unwrap();
+		let alt_path = std::str::from_utf8(&alt[&format!("{alt_albedo_guid}/pathname")]).unwrap();
+		assert_ne!(orig_path, alt_path, "distinct artworks must use distinct folder variants");
 
 		// Doily without normal map must use Clamp/Clamp and omit Normal/Height textures
 		let doily_bytes = build_unity_package(
@@ -992,7 +1051,7 @@ mod tests {
 		let doily = parse_tar_entries(&doily_bytes);
 		let d_albedo = find_guid_by_suffix(&doily, "_AlbedoAlpha.png");
 		let d_meta = std::str::from_utf8(&doily[&format!("{d_albedo}/asset.meta")]).unwrap();
-		assert!(d_meta.contains("wrapU: 1") && d_meta.contains("wrapV: 1"));
+		assert!(d_meta.contains("\n    wrapU: 1\n") && d_meta.contains("\n    wrapV: 1\n"));
 		assert!(
 			!doily
 				.values()

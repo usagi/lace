@@ -224,7 +224,7 @@ fn run_next_version(repo_root: &Path, args: &[String]) -> Result<(), Box<dyn std
 	}
 	let next = versioning::next(&history, bump, stage)?;
 	println!("version={next}");
-	println!("tag=v{next}");
+	println!("tag={next}");
 	Ok(())
 }
 

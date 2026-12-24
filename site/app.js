@@ -1,4 +1,4 @@
-// U.N. Lace Design Studio 2.1.0 — Thin HTML/SVG Controller over Rust+WASM (MIT License)
+// U.N. Lace Design Studio 2.1.1 — Thin HTML/SVG Controller over Rust+WASM (MIT License)
 
 import init, { LaceEngine } from "./pkg/lace_wasm.js";
 
@@ -90,6 +90,11 @@ const I18N = {
 		copied: "コピーしました ✓",
 		local_font_share_warn: "※ ローカル持込フォント使用中：URLにはフォントを含めないため、受け手側で書体の指定が必要です（見た目固定の共有はSVG保存をご利用ください）。",
 		awaiting_font_msg: (layers) => `共有レシピ内の層（${layers}）は手元のフォント待ちです。対象層を選んで .ttf / .otf を読み込むか、同梱書体を選んでください（無断の代替置換は行いません）。`,
+		missing_glyphs_msg: (layers) => `層（${layers}）の選択書体に未収録の文字が含まれているため描画を停止しました。別の書体または文字を指定してください。`,
+		invalid_path_msg: (layers) => `層（${layers}）のカスタム SVG パスが不正なため描画をスキップしました。パス記述を確認してください。`,
+		command_limit_msg: (layers) => `総コマンド数が上限を超えたため、層（${layers}）の描画を省略しました。分割数または層数を減らしてください。`,
+		boot_hash_error: (msg) => `共有URLレシピの読み込みに失敗したため既定作例を表示しています: ${msg}`,
+		export_missing_confirm: (layers) => `未描画または欠損のある層があります（${layers}）。このまま不完全な状態で書き出しますか？`,
 		contrast_hint: "白・淡色の糸が見えにくい場合は、糸色を変えずに見本下地を濃紺へ戻せます。",
 		restore_navy: "濃紺下地へ戻す",
 		hd_unity_export: "3Dアバター衣装パッケージ (.unitypackage)",
@@ -191,6 +196,11 @@ const I18N = {
 		copied: "Copied ✓",
 		local_font_share_warn: "Note: Local user font active. Font bytes are never embedded in URLs; recipients must load their own font (or share exported outlined SVG).",
 		awaiting_font_msg: (layers) => `Layer (${layers}) awaits a local font file. Select that layer and load a .ttf / .otf file or choose a bundled SIL OFL font (never silently substituted).`,
+		missing_glyphs_msg: (layers) => `Layer (${layers}) contains characters missing from the selected font and was skipped.`,
+		invalid_path_msg: (layers) => `Layer (${layers}) has an invalid custom SVG path and was skipped.`,
+		command_limit_msg: (layers) => `Layer (${layers}) exceeded the total path command safety cap and was omitted.`,
+		boot_hash_error: (msg) => `Failed to load recipe from URL hash (showing default preset): ${msg}`,
+		export_missing_confirm: (layers) => `Some layers are missing or omitted (${layers}). Export incomplete artwork anyway?`,
 		contrast_hint: "Light threads look subtle on light cloth — switch preview backing back to Navy without altering thread colors.",
 		restore_navy: "Switch to Navy Backing",
 		hd_unity_export: "3D Avatar Package (.unitypackage)",
@@ -252,6 +262,8 @@ const state = {
 	redoStack: [],
 	rafPending: false,
 	localFontCounter: 1,
+	lastMissingAssets: [],
+	bootNotice: null,
 
 	// Export state (strictly decoupled from preview backing!)
 	exportBgMode: "transparent",
@@ -490,6 +502,7 @@ function commitMutation(mutatorFn, historyMode = "undo") {
 	state.draftDoc = null;
 	state.scrubBaselineJson = null;
 	state.committedDoc = next;
+	state.bootNotice = null;
 	ensureValidSelection();
 	if (historyMode === "undo") {
 		pushUndoSnapshot(beforeJson);
@@ -614,11 +627,29 @@ function renderStageNow() {
 	$("svg-overlay-layer").innerHTML = stage.overlay_inner_svg;
 	$("stage-metrics").textContent = `${stage.total_paths} layers · ${stage.total_commands} cmds`;
 
-	// Missing external font / asset notice (never silently substitutes!)
+	// Missing external font / glyph / path / command-limit notice (never silently substitutes!)
+	state.lastMissingAssets = Array.isArray(stage.missing_assets) ? stage.missing_assets : [];
 	const noticeEl = $("asset-notice");
-	if (stage.missing_assets && stage.missing_assets.length > 0) {
-		const names = stage.missing_assets.map((m) => m.layer_name).join(", ");
-		noticeEl.textContent = I18N[state.lang].awaiting_font_msg(names);
+	const notices = [];
+	if (state.bootNotice) {
+		notices.push(state.bootNotice);
+	}
+	if (state.lastMissingAssets.length > 0) {
+		const t = I18N[state.lang];
+		const byKind = new Map();
+		for (const m of state.lastMissingAssets) {
+			if (!byKind.has(m.kind)) byKind.set(m.kind, []);
+			byKind.get(m.kind).push(m.layer_name);
+		}
+		if (byKind.has("missing-font")) notices.push(t.awaiting_font_msg(byKind.get("missing-font").join(", ")));
+		if (byKind.has("missing-glyphs")) notices.push(t.missing_glyphs_msg(byKind.get("missing-glyphs").join(", ")));
+		if (byKind.has("invalid-path")) notices.push(t.invalid_path_msg(byKind.get("invalid-path").join(", ")));
+		if (byKind.has("command-limit")) notices.push(t.command_limit_msg(byKind.get("command-limit").join(", ")));
+		const other = state.lastMissingAssets.filter((m) => !["missing-font", "missing-glyphs", "invalid-path", "command-limit"].includes(m.kind));
+		if (other.length > 0) notices.push(other.map((m) => `${m.layer_name}: ${m.detail}`).join(" / "));
+	}
+	if (notices.length > 0) {
+		noticeEl.textContent = notices.join(" ");
 		noticeEl.hidden = false;
 	} else {
 		noticeEl.hidden = true;
@@ -1104,8 +1135,15 @@ async function rasterizeSvgToCanvas(opts, w, h) {
 	}
 }
 
+function confirmExportIfMissingAssets() {
+	if (!state.lastMissingAssets || state.lastMissingAssets.length === 0) return true;
+	const names = state.lastMissingAssets.map((m) => m.layer_name).join(", ");
+	return window.confirm(I18N[state.lang].export_missing_confirm(names));
+}
+
 async function downloadRasterImage() {
 	if (!state.engine || !activeDoc()) return;
+	if (!confirmExportIfMissingAssets()) return;
 	const w = Math.max(64, Math.min(8192, Math.round(Number($("num-export-w").value) || 2048)));
 	const h = Math.max(64, Math.min(8192, Math.round(Number($("num-export-h").value) || 2048)));
 	if (w * h > MAX_RASTER_PIXELS) {
@@ -1132,6 +1170,7 @@ async function downloadRasterImage() {
 
 async function downloadUnityPackage() {
 	if (!state.engine || !activeDoc()) return;
+	if (!confirmExportIfMissingAssets()) return;
 	const t = I18N[state.lang];
 	const btn = $("btn-download-unity");
 	const statusEl = $("unity-export-status");
@@ -1187,6 +1226,7 @@ async function downloadUnityPackage() {
 
 async function downloadVroidCustomItem() {
 	if (!state.engine || !activeDoc()) return;
+	if (!confirmExportIfMissingAssets()) return;
 	const t = I18N[state.lang];
 	const btn = $("btn-download-vroid");
 	const statusEl = $("vroid-export-status");
@@ -1418,6 +1458,7 @@ function wireEvents() {
 		const beforeJson = JSON.stringify(state.committedDoc);
 		state.committedDoc = nextDoc;
 		state.draftDoc = null;
+		state.bootNotice = null;
 		state.selectedLayerId = nextDoc.layers[0]?.id ?? null;
 		pushUndoSnapshot(beforeJson);
 		if (window.location.hash) {
@@ -1876,11 +1917,13 @@ function wireEvents() {
 
 	// Download & Copy Actions
 	$("btn-download-svg").addEventListener("click", () => {
+		if (!confirmExportIfMissingAssets()) return;
 		const svg = state.engine.renderExportSvg(JSON.stringify(activeDoc()), JSON.stringify(currentExportOptions()));
 		const slug = slugifyTitle(activeDoc().title);
 		triggerDownload(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }), `${slug}.svg`);
 	});
 	$("btn-copy-svg").addEventListener("click", async (ev) => {
+		if (!confirmExportIfMissingAssets()) return;
 		const svg = state.engine.renderExportSvg(JSON.stringify(activeDoc()), JSON.stringify(currentExportOptions()));
 		await copyWithFeedback(ev.currentTarget, svg);
 	});
@@ -1951,6 +1994,7 @@ function wireEvents() {
 			const beforeJson = JSON.stringify(state.committedDoc);
 			state.committedDoc = parsed;
 			state.draftDoc = null;
+			state.bootNotice = null;
 			const firstWait = parsed.layers.find(
 				(l) => l.motif.engine === "typography" && String(l.motif.font_id).startsWith("local:awaiting"),
 			);
@@ -1969,19 +2013,25 @@ function wireEvents() {
 		ev.target.value = "";
 	});
 
-	// Browser popstate (Back/Forward between presets & shared recipe hashes without re-stacking history)
+	// Browser popstate (Back/Forward between presets & shared recipe hashes, keeping undo history intact)
 	window.addEventListener("hashchange", () => {
 		if (!window.location.hash) return;
 		try {
 			const decoded = JSON.parse(LaceEngine.decodeUrlHash(window.location.hash));
+			const beforeJson = JSON.stringify(state.committedDoc);
 			state.committedDoc = decoded;
 			state.draftDoc = null;
+			state.bootNotice = null;
+			pushUndoSnapshot(beforeJson);
 			ensureValidSelection();
 			syncControlsFromDoc();
 			rebuildLayerList();
 			scheduleRender(true);
-		} catch {
-			// Ignore unrelated hashes
+		} catch (err) {
+			if (window.location.hash.includes("v=")) {
+				state.bootNotice = I18N[state.lang].boot_hash_error(String(err));
+				scheduleRender(false);
+			}
 		}
 	});
 }
@@ -2024,11 +2074,11 @@ async function boot() {
 
 	// 3. Load initial artwork from `#v=2&r=...` recipe hash or default preset
 	let initialDoc = null;
-	if (window.location.hash && window.location.hash.includes("v=2")) {
+	if (window.location.hash && window.location.hash.includes("v=")) {
 		try {
 			initialDoc = JSON.parse(LaceEngine.decodeUrlHash(window.location.hash));
 		} catch (err) {
-			console.warn("Recipe hash decode skipped:", err);
+			state.bootNotice = I18N[state.lang].boot_hash_error(String(err));
 		}
 	}
 	if (!initialDoc) {

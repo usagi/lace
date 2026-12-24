@@ -171,13 +171,17 @@ const fn slot_descriptor(slot: VroidClothingSlot) -> SlotDescriptor {
 	}
 }
 
-fn fnv1a_64(prefix: &str, key: &str) -> u64 {
+fn fnv1a_64_bytes(prefix: &str, data: &[u8]) -> u64 {
 	let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-	for byte in prefix.bytes().chain(key.bytes()) {
+	for byte in prefix.bytes().chain(data.iter().copied()) {
 		hash ^= u64::from(byte);
 		hash = hash.wrapping_mul(0x0100_0000_01b3);
 	}
 	hash
+}
+
+fn fnv1a_64(prefix: &str, key: &str) -> u64 {
+	fnv1a_64_bytes(prefix, key.as_bytes())
 }
 
 fn det_hex32(key: &str) -> String {
@@ -875,12 +879,16 @@ pub fn build_vroid_custom_item(rgba: &[u8], width: u32, height: u32, opts: &Vroi
 	let canvas_rgba = composite_vroid_canvas(rgba, width, height, opts.placement, opts.repeat_x, opts.y_offset_px);
 	let canvas_png = encode_png_rgba(&canvas_rgba, VROID_CANVAS_SIZE, VROID_CANVAS_SIZE)?;
 
+	let content_hash = fnv1a_64_bytes("unlace:vroid-content:", &canvas_png);
+	let unique_slug = format!("{slug}-{:08x}", content_hash as u32);
+
 	let thumb_rgba = build_thumbnail_rgba(rgba, width, height, opts.placement.is_medallion());
 	let thumb_png = encode_png_rgba(&thumb_rgba, VROID_THUMB_SIZE, VROID_THUMB_SIZE)?;
 
-	let (item_id, item_pb, group_id, group_resource, group_rev, group_pb) = build_transferable_and_group(&slug, slot, &canvas_png);
+	let (item_id, item_pb, group_id, group_resource, group_rev, group_pb) = build_transferable_and_group(&unique_slug, slot, &canvas_png);
 	let base_pb = build_basetransferable();
 
+	// Version 1.26.0 intentionally matches VRoid Studio 2.18.0's own v1customitem schema v2 header.
 	let root_meta = serde_json::json!({
 		"metaDataVersion": 2,
 		"updateVroidVersionMajor": 1,
@@ -1111,5 +1119,28 @@ mod tests {
 		assert_eq!(canvas[1300 * stride + 512 * 4 + 3], 255);
 		// Below band (y=1700) must be fully transparent
 		assert_eq!(canvas[1700 * stride + 512 * 4 + 3], 0);
+	}
+
+	#[test]
+	fn distinct_artworks_with_same_slug_produce_distinct_ids() {
+		let src_a = vec![255u8; 32 * 32 * 4];
+		let mut src_b = src_a.clone();
+		src_b[512 * 4] = 100;
+		src_b[512 * 4 + 1] = 120;
+		let opts = VroidCustomItemOptions {
+			slug: "Same Slug".to_string(),
+			display_name: "Same Slug".to_string(),
+			placement: VroidPlacementPreset::SocksThigh,
+			repeat_x: 6,
+			y_offset_px: 0,
+		};
+		let zip_a = parse_zip_entries(&build_vroid_custom_item(&src_a, 32, 32, &opts).unwrap());
+		let zip_b = parse_zip_entries(&build_vroid_custom_item(&src_b, 32, 32, &opts).unwrap());
+		let item_a = zip_a.keys().find(|k| k.starts_with("v1customitem/transferables/")).unwrap();
+		let item_b = zip_b.keys().find(|k| k.starts_with("v1customitem/transferables/")).unwrap();
+		let grp_a = zip_a.keys().find(|k| k.starts_with("v1customitem/transferablegroups/")).unwrap();
+		let grp_b = zip_b.keys().find(|k| k.starts_with("v1customitem/transferablegroups/")).unwrap();
+		assert_ne!(item_a, item_b, "item IDs must differ for distinct artwork");
+		assert_ne!(grp_a, grp_b, "group IDs must differ for distinct artwork");
 	}
 }

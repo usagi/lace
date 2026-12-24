@@ -1,10 +1,10 @@
-# U.N. Lace Design Studio (`usagi/lace` 2.1.0)
+# U.N. Lace Design Studio (`usagi/lace` 2.1.1)
 
 [日本語版 README (README.ja.md)](./README.ja.md)
 
 **U.N. Lace Design Studio** is a zero-server, pure-safe-Rust + WebAssembly 2D Bézier generative lace design atelier for the web, print, CAD/CAM, and 3D avatar costume textures.
 
-Originally created in 2014 as `lace.js` (a character-based HTML5/SVG lace generator), version `2.0` rebuilt it into a multi-layer vector geometry studio that converts font glyphs (`ttf-parser`), tatting & bobbin needlework, mathematical guilloché curves, and rabbit/botanical emblems into **100% font-independent `<path>` Bézier outlines** across **Doily**, **Seamless Ribbon**, and **Frame** topologies. Version `2.1.0` adds direct client-side **`.unitypackage`** and **`.vroidcustomitem`** exports, `unuit 2.0.0` theme tokens, and the `unpm-build 1.2.0` release gate.
+Originally created in 2014 as `lace.js` (a character-based HTML5/SVG lace generator), version `2.0` rebuilt it into a multi-layer vector geometry studio that converts font glyphs (`ttf-parser`), tatting & bobbin needlework, mathematical guilloché curves, and rabbit/botanical emblems into **100% font-independent `<path>` Bézier outlines** across **Doily**, **Seamless Ribbon**, and **Frame** topologies. Version `2.1.0` adds direct client-side **`.unitypackage`** and **`.vroidcustomitem`** exports, `unuit 2.0.0` theme tokens, and the `unpm-build 2.0.0` release gate.
 
 - **Live Studio**: <https://usagi.github.io/lace/>
 - **Website**: [USAGI.NETWORK](https://usagi.network/)
@@ -33,9 +33,9 @@ Originally created in 2014 as `lace.js` (a character-based HTML5/SVG lace genera
   - Strict separation between **App Appearance** (`System` / `Nocturne` / `Porcelain` / `Amethyst`), **Preview Backing** (*Navy*, *Ecru*, *Obsidian*, *White*, *Plum*, *Transparency Checker*), and **Export Background** (transparent by default).
   - **Layer Pinning (`📌`) & Partial Preset Borrowing**: Lock favorite layers while re-rolling or borrowing thread palettes / outer borders from presets.
   - **Web & 3D Texture Channels**: Fixed-color SVG, `currentColor` inline SVG, CSS `mask-image` silhouette (+ copyable HTML/CSS snippets), and `PNG` / `WebP` in full RGBA, white-thread alpha (`#FFFFFF` RGB + coverage $\alpha$ to prevent dark-fringe bleeding), or opaque grayscale cutout masks.
-  - **Direct `.unitypackage` Export (Unity / VRChat)**: Pure-Rust `.tar.gz` bundle containing Albedo RGBA, rounded-thread Height map, seamless-aware Tangent-space Normal map, `mipMapsPreserveCoverage: 1`, and zero-pink Standard / lilToon-ready `.mat` presets.
+  - **Direct `.unitypackage` Export (Unity / VRChat)**: Pure-Rust `.tar.gz` bundle containing Albedo RGBA, rounded-thread Height map, seamless-aware Tangent-space Normal map, `mipMapsPreserveCoverage: 1`, content-hashed GUID/folder isolation, and Built-in Standard shader `.mat` presets (Built-in RP / VRChat; switch to lilToon or URP/Lit in Unity as needed).
   - **Direct `.vroidcustomitem` Export (VRoid Studio)**: Pure-Rust protobuf + ZIP generator with 2048×2048 UV compositing for verified `Socks`, `InnerTop`, and `InnerBottom` presets plus a 256×256 thumbnail (verified on VRoid Studio 2.18.0).
-  - **Design Tokens & Release Gate**: UI appearance tokens generated from `unuit 2.0.0` (`site/unuit-theme.css`) and supply-chain/notice gating powered by `unpm-build 1.2.0` (`lace-cli gate --check` / `next-version`).
+  - **Design Tokens & Release Gate**: UI appearance tokens generated from `unuit 2.0.0` (`site/unuit-theme.css`) and supply-chain/notice gating powered by `unpm-build 2.0.0` (`lace-cli gate --check` / `next-version`).
   - **Pattern Print (`@media print`)**: Crisp pure-white paper + solid black ink 1-page pattern sheet.
 
 ## Workspace Layout & Local Development

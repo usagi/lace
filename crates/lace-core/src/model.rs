@@ -300,6 +300,20 @@ const fn default_frame_inset() -> f64 {
 	0.16
 }
 
+fn validate_recipe_version(version: u32) -> Result<(), String> {
+	if version > RECIPE_SCHEMA_VERSION {
+		return Err(format!(
+			"Recipe version v{version} was created by a newer version of U.N. Lace Design Studio (supported: v{RECIPE_SCHEMA_VERSION})."
+		));
+	}
+	if version != RECIPE_SCHEMA_VERSION {
+		return Err(format!(
+			"Unsupported recipe version: v{version} (supported: v{RECIPE_SCHEMA_VERSION})."
+		));
+	}
+	Ok(())
+}
+
 impl Default for LaceDocument {
 	fn default() -> Self {
 		preset_by_id("royal-swash-doily").unwrap_or_else(build_homage_2014_preset)
@@ -374,10 +388,14 @@ impl LaceDocument {
 	/// Serializes this document as pretty-printed external `.lace.json` with anonymized awaiting local-font slots.
 	///
 	/// # Errors
-	/// Returns an error if JSON serialization fails.
+	/// Returns an error if JSON serialization fails or exceeds the 512 KB limit.
 	pub fn encode_recipe_json(&self) -> Result<String, String> {
 		let clean = self.sanitized_for_external_recipe();
-		serde_json::to_string_pretty(&clean).map_err(|e| format!("Recipe JSON encode error: {e}"))
+		let json = serde_json::to_string_pretty(&clean).map_err(|e| format!("Recipe JSON encode error: {e}"))?;
+		if json.len() > 524_288 {
+			return Err("Recipe JSON exceeds 512 KB safety limit.".to_string());
+		}
+		Ok(json)
 	}
 
 	/// Parses an external `.lace.json` string and normalizes any `local:*` font IDs (including legacy `local:user-*`)
@@ -385,23 +403,27 @@ impl LaceDocument {
 	/// current session can never silently bind to an imported recipe layer before explicit user assignment.
 	///
 	/// # Errors
-	/// Returns an error if the JSON is malformed or exceeds safety limits.
+	/// Returns an error if the JSON is malformed, uses an unsupported schema version, or exceeds safety limits.
 	pub fn decode_recipe_json(raw_json: &str) -> Result<Self, String> {
 		if raw_json.len() > 524_288 {
 			return Err("Recipe JSON exceeds 512 KB safety limit.".to_string());
 		}
 		let parsed: Self = serde_json::from_str(raw_json).map_err(|e| format!("Invalid recipe JSON: {e}"))?;
+		validate_recipe_version(parsed.version)?;
 		Ok(parsed.sanitized_for_external_recipe())
 	}
 
 	/// Encodes this document into a `#v=2&r=<base64url>` recipe fragment.
 	///
 	/// # Errors
-	/// Returns an error if serialization fails.
+	/// Returns an error if serialization fails or the payload exceeds the 64 KB URL limit.
 	pub fn encode_url_fragment(&self) -> Result<String, String> {
 		let clean = self.sanitized_for_external_recipe();
 		let json = serde_json::to_vec(&clean).map_err(|e| format!("Recipe encode error: {e}"))?;
 		let b64 = base64url_encode(&json);
+		if b64.len() > 65_536 {
+			return Err("Recipe URL exceeds 64 KB safety limit. Save as recipe JSON instead.".to_string());
+		}
 		Ok(format!("v={RECIPE_SCHEMA_VERSION}&r={b64}"))
 	}
 
@@ -417,7 +439,8 @@ impl LaceDocument {
 			if let Some((k, v)) = part.split_once('=') {
 				match k {
 					"v" => {
-						if v == "2" {
+						if let Ok(ver) = v.parse::<u32>() {
+							validate_recipe_version(ver)?;
 							ver_ok = true;
 						} else {
 							return Err(format!("Unsupported recipe version: {v}"));
@@ -437,6 +460,7 @@ impl LaceDocument {
 		}
 		let bytes = base64url_decode(raw_b64)?;
 		let doc: Self = serde_json::from_slice(&bytes).map_err(|e| format!("Invalid recipe JSON: {e}"))?;
+		validate_recipe_version(doc.version)?;
 		Ok(doc.sanitized_for_external_recipe())
 	}
 

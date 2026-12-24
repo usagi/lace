@@ -686,14 +686,29 @@ fn extract_d_attribute_if_tag(s: &str) -> Result<&str, String> {
 	if !s.contains('<') {
 		return Ok(s);
 	}
-	for pat in ["d=\"", "d='"] {
-		if let Some(idx) = s.find(pat) {
-			let quote = pat.as_bytes()[2] as char;
-			let rest = &s[(idx + 3)..];
-			if let Some(end) = rest.find(quote) {
-				return Ok(&rest[..end]);
+	let bytes = s.as_bytes();
+	let mut i = 0;
+	while i < bytes.len() {
+		if bytes[i] == b'd' && i > 0 && bytes[i - 1].is_ascii_whitespace() {
+			let mut j = i + 1;
+			while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+				j += 1;
+			}
+			if j < bytes.len() && bytes[j] == b'=' {
+				j += 1;
+				while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+					j += 1;
+				}
+				if j < bytes.len() && (bytes[j] == b'"' || bytes[j] == b'\'') {
+					let quote = bytes[j];
+					let start = j + 1;
+					if let Some(rel_end) = bytes[start..].iter().position(|&b| b == quote) {
+						return Ok(&s[start..(start + rel_end)]);
+					}
+				}
 			}
 		}
+		i += 1;
 	}
 	Err("Found XML/HTML markup without a valid `<path d=\"...\">` attribute.".to_string())
 }
