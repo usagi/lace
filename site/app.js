@@ -1,4 +1,4 @@
-// U.N. Lace Design Studio 2.0.0 — Thin HTML/SVG Controller over Rust+WASM (MIT License)
+// U.N. Lace Design Studio 2.1.0 — Thin HTML/SVG Controller over Rust+WASM (MIT License)
 
 import init, { LaceEngine } from "./pkg/lace_wasm.js";
 

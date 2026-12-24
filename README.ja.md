@@ -1,10 +1,10 @@
-# U.N. Lace Design Studio (`usagi/lace` 2.0.0)
+# U.N. Lace Design Studio (`usagi/lace` 2.1.0)
 
 [English README (README.md)](./README.md)
 
 **U.N. Lace Design Studio** は、サーバー不要・純粋 Safe Rust + WebAssembly で動作する 2D ベジェ曲線ジェネラティブ・レースデザイン工房です。
 
-2014年に公開された文字ベースの SVG レース生成ツール `lace.js` を全面刷新し、フォントグリフ輪郭（`ttf-parser`）・タティング＆ボビン手芸技法・ギョーシェ数学曲線・兎紋／草花モチーフをすべて **フォント非依存の純粋な `<path>` ベジェ輪郭** として合成し、**円（Doily）・帯（Ribbon）・枠（Frame）** の3位相へ自在に展開できます。
+2014年に公開された文字ベースの SVG レース生成ツール `lace.js` を `2.0` で全面刷新し、フォントグリフ輪郭（`ttf-parser`）・タティング＆ボビン手芸技法・ギョーシェ数学曲線・兎紋／草花モチーフをすべて **フォント非依存の純粋な `<path>` ベジェ輪郭** として合成し、**円（Doily）・帯（Ribbon）・枠（Frame）** の3位相へ自在に展開できるようになりました。さらに `2.1.0` では、ブラウザー内完結の **`.unitypackage` / `.vroidcustomitem` 直接書き出し**、`unuit 2.0.0` テーマトークン、`unpm-build 1.2.0` リリースゲートを追加しています。
 
 - **Web スタジオ (GitHub Pages)**: <https://usagi.github.io/lace/>
 - **公式サイト**: [USAGI.NETWORK](https://usagi.network/)
@@ -26,13 +26,16 @@
   3. **ギョーシェ＆バラ曲線 (Guilloché & Rose)**: 滑らかな3次ベジェスプラインによるバラ曲線・ハイポトロコイド・編み紐ブレイド。
   4. **兎紋・月相・草花モチーフ (Emblem)**: 5種の兎紋（立ち耳・垂れ耳・丸耳・跳び兎・後ろ姿と丸尾）や月相・アカンサス唐草・百合花弁・椿ロゼットを収録。主副の交互配置や **「配置だけ対称・裏返し防止（文字・兎紋の向き保持）」** に対応。
 - **同じ一針を「円・帯・枠」の3位相へ即座に展開**:
-  - **円 (Doily)**: $C_n$ 回転対称・$D_n$ 鏡映対称の同心円マルチレイヤー。
-  - **帯 (Ribbon)**: 隣周期 `[-P, 0, +P]` を境界ラップして継ぎ目ゼロを保証する **「完全1周期シームレス」**（3周期連結プレビュー付き）と、随筆の章区切りにそのまま使える **「両端飾り付き区切り線」**。5種のフリーズ対称群に対応。
+  - **円 (Doily)**: 回転配置・鏡映折り返し（万華鏡ミラー）の同心円マルチレイヤー。
+  - **帯 (Ribbon)**: 隣周期 `[-P, 0, +P]` を境界ラップして継ぎ目ゼロを保証する **「完全1周期シームレス」**（3周期連結プレビュー付き）と、随筆の章区切りにそのまま使える **「両端飾り付き区切り線」**。5種の並び方パターンに対応。
   - **枠 (Frame)**: 四隅固定メダリオン＋辺の整数反復による装丁・カード・16:9 配信枠。
 - **工房の使い心地と実戦的な書き出し**:
   - **「アプリ外観」「見本の下地（表示専用）」「書き出し背景（既定：透過）」の3分離設計** により、見比べ用の下地色が誤って出力画像に混入する事故を防止。
   - **層のピン固定（`📌`）＆作例の部分借用**: 気に入った外縁や層を固定したまま他の層だけ振り直したり、別作例から「糸色だけ」「外縁層だけ」を借用可能。
   - **Web・3D衣装テクスチャー出力**: 固定色 SVG / インライン `currentColor` SVG / CSS `mask-image` シルエット（HTML/CSS 利用コードコピー付き）、および `PNG` / `WebP` のカラー RGBA・**白糸固定 RGB(`#FFF`)＋被覆率 α**（透過縁の色にじみ防止・シェーダー染色用）・白黒不透明マスク出力。
+  - **`.unitypackage` 直接書き出し（Unity / VRChat）**: 純粋 Safe Rust で `.tar.gz` を生成し、Albedo RGBA・丸みのある糸の Height マップ・シームレス対応 Tangent-space Normal マップ・`mipMapsPreserveCoverage: 1`・ピンク化ゼロの Standard / lilToon 向け `.mat` プリセットを同梱。
+  - **`.vroidcustomitem` 直接書き出し（VRoid Studio）**: 純粋 Safe Rust の protobuf + ZIP 生成器により、検証済み `Socks` / `InnerTop` / `InnerBottom` プリセットの 2048×2048 UV 合成画像と 256×256 サムネイルをパッケージング（VRoid Studio 2.18.0 で実機インポート確認済み）。
+  - **テーマ基盤とリリースゲート**: `unuit 2.0.0` のデザイントークン（`site/unuit-theme.css`）および `unpm-build 1.2.0` による通知同期・脆弱性監査ゲート（`lace-cli gate --check` / `next-version`）を採用。
   - **型紙印刷 (`@media print`)**: `Ctrl+P` や印刷ボタンで純白紙・純黒インクの1枚型紙として出力。
 
 ## ビルドと検証
@@ -47,6 +50,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 wasm-pack build crates/lace-wasm --target web --release --out-dir ../../site/pkg
 cargo run -p lace-cli -- showcase
 cargo run -p lace-cli -- verify
+cargo run -p lace-cli -- gate --check
 
 python -m http.server 8790 --bind 127.0.0.1 --directory site
 ```

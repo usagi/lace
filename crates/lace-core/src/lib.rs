@@ -1,4 +1,4 @@
-//! Core library for **U.N. Lace Design Studio** (`usagi/lace` `2.0.0`).
+//! Core library for **U.N. Lace Design Studio** (`usagi/lace` `2.1.0`).
 //!
 //! Pure-safe-Rust 2D Bézier lace geometry, `ttf-parser` font glyph outlining, 4 motif engines,
 //! 3 layout topologies (`Doily`, `Ribbon`, `Frame`), and `#v=2&...` recipe serialization.

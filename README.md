@@ -1,10 +1,10 @@
-# U.N. Lace Design Studio (`usagi/lace` 2.0.0)
+# U.N. Lace Design Studio (`usagi/lace` 2.1.0)
 
 [日本語版 README (README.ja.md)](./README.ja.md)
 
 **U.N. Lace Design Studio** is a zero-server, pure-safe-Rust + WebAssembly 2D Bézier generative lace design atelier for the web, print, CAD/CAM, and 3D avatar costume textures.
 
-Originally created in 2014 as `lace.js` (a character-based HTML5/SVG lace generator), version `2.0.0` evolves the concept into a multi-layer vector geometry studio that converts font glyphs (`ttf-parser`), tatting & bobbin needlework, mathematical guilloché curves, and rabbit/botanical emblems into **100% font-independent `<path>` Bézier outlines** across **Doily**, **Seamless Ribbon**, and **Frame** topologies.
+Originally created in 2014 as `lace.js` (a character-based HTML5/SVG lace generator), version `2.0` rebuilt it into a multi-layer vector geometry studio that converts font glyphs (`ttf-parser`), tatting & bobbin needlework, mathematical guilloché curves, and rabbit/botanical emblems into **100% font-independent `<path>` Bézier outlines** across **Doily**, **Seamless Ribbon**, and **Frame** topologies. Version `2.1.0` adds direct client-side **`.unitypackage`** and **`.vroidcustomitem`** exports, `unuit 2.0.0` theme tokens, and the `unpm-build 1.2.0` release gate.
 
 - **Live Studio**: <https://usagi.github.io/lace/>
 - **Website**: [USAGI.NETWORK](https://usagi.network/)
@@ -26,13 +26,16 @@ Originally created in 2014 as `lace.js` (a character-based HTML5/SVG lace genera
   3. **Guilloché & Rose Filigree**: Smooth $C^1$ cubic-spline Rhodonea roses, hypotrochoid spirographs, and harmonic wave braids.
   4. **Emblems & Rabbit Crests**: 5 rabbit silhouettes (*upright*, *lop*, *round*, *leaping*, *rear cotton-tail*) + moon phases, acanthus scrolls, fleur petals, and camellia rosettes — with optional alternating pairs and **chirality preservation** so asymmetric rabbits and letters never mirror backwards.
 - **Deploy One Design Across 3 Topologies**:
-  - **Doily / Mandala**: Concentric $C_n$ cyclic & $D_n$ dihedral mirror symmetry rings.
-  - **Ribbon / Frieze**: True **1-Period Seamless Tile** (wrapping `[-P, 0, +P]` neighbor geometry across boundaries for zero-seam `repeat-x` & 3D UV strips, plus live 3-period tiling verification) and **Capped Section Divider**, supporting 5 frieze symmetry groups ($p1, p1m1, p11m, p11g, p2mm$).
+  - **Doily / Mandala**: Concentric circular rings with optional kaleidoscope mirror symmetry.
+  - **Ribbon / Frieze**: True **1-Period Seamless Tile** (wrapping `[-P, 0, +P]` neighbor geometry across boundaries for zero-seam `repeat-x` & 3D UV strips, plus live 3-period tiling verification) and **Capped Section Divider**, with 5 repeating rhythm patterns.
   - **Frame**: Fixed 4-corner medallions + integer-repeated straight borders with inner content margin guides (`4:3`, `16:9`, `1:1`, `1:1.414` bookplate).
 - **Atelier UX & Production Exports**:
   - Strict separation between **App Appearance** (`System` / `Nocturne` / `Porcelain` / `Amethyst`), **Preview Backing** (*Navy*, *Ecru*, *Obsidian*, *White*, *Plum*, *Transparency Checker*), and **Export Background** (transparent by default).
   - **Layer Pinning (`📌`) & Partial Preset Borrowing**: Lock favorite layers while re-rolling or borrowing thread palettes / outer borders from presets.
   - **Web & 3D Texture Channels**: Fixed-color SVG, `currentColor` inline SVG, CSS `mask-image` silhouette (+ copyable HTML/CSS snippets), and `PNG` / `WebP` in full RGBA, white-thread alpha (`#FFFFFF` RGB + coverage $\alpha$ to prevent dark-fringe bleeding), or opaque grayscale cutout masks.
+  - **Direct `.unitypackage` Export (Unity / VRChat)**: Pure-Rust `.tar.gz` bundle containing Albedo RGBA, rounded-thread Height map, seamless-aware Tangent-space Normal map, `mipMapsPreserveCoverage: 1`, and zero-pink Standard / lilToon-ready `.mat` presets.
+  - **Direct `.vroidcustomitem` Export (VRoid Studio)**: Pure-Rust protobuf + ZIP generator with 2048×2048 UV compositing for verified `Socks`, `InnerTop`, and `InnerBottom` presets plus a 256×256 thumbnail (verified on VRoid Studio 2.18.0).
+  - **Design Tokens & Release Gate**: UI appearance tokens generated from `unuit 2.0.0` (`site/unuit-theme.css`) and supply-chain/notice gating powered by `unpm-build 1.2.0` (`lace-cli gate --check` / `next-version`).
   - **Pattern Print (`@media print`)**: Crisp pure-white paper + solid black ink 1-page pattern sheet.
 
 ## Workspace Layout & Local Development
@@ -48,9 +51,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 # Build the WebAssembly module into site/pkg
 wasm-pack build crates/lace-wasm --target web --release --out-dir ../../site/pkg
 
-# Regenerate showcase SVGs and verify site license notices
+# Regenerate showcase SVGs, verify notices/links, and run the release gate
 cargo run -p lace-cli -- showcase
 cargo run -p lace-cli -- verify
+cargo run -p lace-cli -- gate --check
 
 # Serve locally
 python -m http.server 8790 --bind 127.0.0.1 --directory site

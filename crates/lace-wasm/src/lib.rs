@@ -1,4 +1,4 @@
-//! WebAssembly bindings for **U.N. Lace Design Studio** (`usagi/lace` `2.0.0`).
+//! WebAssembly bindings for **U.N. Lace Design Studio** (`usagi/lace` `2.1.0`).
 
 use std::collections::BTreeMap;
 

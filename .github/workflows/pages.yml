@@ -36,7 +36,7 @@ jobs:
           cp site/THIRD_PARTY_NOTICES.txt site/pkg/LICENSE
           if ! grep -q '@license MIT' site/pkg/lace_wasm.js; then
             tmp_js="$(mktemp)"
-            printf '/* @license MIT - U.N. Lace Design Studio 2.0.0 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */\n' > "$tmp_js"
+            printf '/* @license MIT - U.N. Lace Design Studio 2.1.0 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */\n' > "$tmp_js"
             cat site/pkg/lace_wasm.js >> "$tmp_js"
             mv "$tmp_js" site/pkg/lace_wasm.js
           fi

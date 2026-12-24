@@ -13,7 +13,7 @@ This file documents:
      for lace-wasm (target wasm32-unknown-unknown, including proc-macros).
 
 Note on User-Created Artwork & Exported Files:
-  Lace patterns and SVG/PNG/WebP graphics that you design and export with this
+  Lace patterns and SVG/PNG/WebP/.unitypackage/.vroidcustomitem assets that you design and export with this
   application do not automatically inherit or embed this tool's MIT notice, nor
   do ordinary graphic designs created using the bundled SIL OFL fonts require
   OFL licensing (unless you redistribute a font or reusable glyph collection
