@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "product": {
+    "name": "U.N. Lace Design Studio",
+    "id": "un-lace-design-studio",
+    "license_file": "LICENSE"
+  },
+  "licenses": {
+    "extra_allowed": [],
+    "exceptions": [],
+    "supplements": []
+  },
+  "audit": {
+    "exceptions": [],
+    "cargo": {
+      "enabled": true,
+      "lockfile": "Cargo.lock",
+      "offline": false,
+      "deny_warnings": ["unsound", "yanked"]
+    }
+  },
+  "notices": {
+    "output_markdown": "site/THIRD_PARTY_NOTICES.txt",
+    "manual_header_file": "docs/notices-header.md",
+    "cargo": {
+      "enabled": true,
+      "manifest_path": "Cargo.toml",
+      "lockfile": "Cargo.lock",
+      "package": "lace-wasm",
+      "target": "wasm32-unknown-unknown",
+      "include_build": false,
+      "include_proc_macro": true,
+      "workspace_license_fallback": true,
+      "offline": true
+    }
+  }
+}

@@ -98,6 +98,13 @@ export class LaceEngine {
      */
     renderSwatchesJson(doc_json: string): string;
     /**
+     * Resolves daily theme appearance via `lace-core` + `unuit::theme::Surface`.
+     *
+     * # Errors
+     * Returns a JS error if JSON serialization fails.
+     */
+    static resolveAppearanceJson(stored_pref?: string | null, os_scheme?: string | null, previous_daily?: string | null): string;
+    /**
      * Validates and normalizes an external SVG `<path d="...">` string without allowing DOM injection.
      *
      * # Errors
@@ -125,6 +132,7 @@ export interface InitOutput {
     readonly laceengine_renderExportSvg: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly laceengine_renderStageJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly laceengine_renderSwatchesJson: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly laceengine_resolveAppearanceJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly laceengine_validateCustomPath: (a: number, b: number) => [number, number, number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

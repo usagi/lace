@@ -16,6 +16,7 @@ export const laceengine_registerFont: (a: number, b: number, c: number, d: numbe
 export const laceengine_renderExportSvg: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const laceengine_renderStageJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const laceengine_renderSwatchesJson: (a: number, b: number, c: number) => [number, number, number, number];
+export const laceengine_resolveAppearanceJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const laceengine_validateCustomPath: (a: number, b: number) => [number, number, number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;

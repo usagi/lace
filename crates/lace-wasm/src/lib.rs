@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use lace_core::{
 	BezierPath, ExportSvgOptions, FontRegistry, LaceDocument, SvgColorMode, build_web_snippet, builtin_preset_summaries, preset_by_id,
-	render_export_svg, render_layer_swatch_svg, render_stage,
+	render_export_svg, render_layer_swatch_svg, render_stage, theme::resolve_daily_appearance,
 };
 use wasm_bindgen::prelude::*;
 
@@ -194,5 +194,20 @@ impl LaceEngine {
 	pub fn validate_custom_path(raw: &str) -> Result<String, JsValue> {
 		let path = BezierPath::parse_svg_d(raw).map_err(|e| JsValue::from_str(&e))?;
 		Ok(path.centered_and_fitted(96.0).to_svg_d(2))
+	}
+
+	/// Resolves daily theme appearance via `lace-core` + `unuit::theme::Surface`.
+	///
+	/// # Errors
+	/// Returns a JS error if JSON serialization fails.
+	#[allow(clippy::needless_pass_by_value)]
+	#[wasm_bindgen(js_name = resolveAppearanceJson)]
+	pub fn resolve_appearance_json(
+		stored_pref: Option<String>,
+		os_scheme: Option<String>,
+		previous_daily: Option<String>,
+	) -> Result<String, JsValue> {
+		let resolved = resolve_daily_appearance(stored_pref.as_deref(), os_scheme.as_deref(), previous_daily.as_deref());
+		serde_json::to_string(&resolved).map_err(|e| JsValue::from_str(&e.to_string()))
 	}
 }

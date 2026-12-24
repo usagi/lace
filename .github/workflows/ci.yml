@@ -28,5 +28,5 @@ jobs:
         run: cargo check -p lace-wasm --target wasm32-unknown-unknown --release
       - name: Run unit & license parity tests
         run: cargo test --workspace
-      - name: Run CLI preset & license verification
+      - name: Run CLI preset, theme & unpm-build notice gate verification
         run: cargo run -p lace-cli -- verify

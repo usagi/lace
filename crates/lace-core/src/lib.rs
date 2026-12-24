@@ -8,6 +8,7 @@ pub mod font;
 pub mod model;
 pub mod path;
 pub mod render;
+pub mod theme;
 
 pub use crate::{
 	emblem::EmblemKind,
@@ -22,6 +23,7 @@ pub use crate::{
 		ExportSvgOptions, MissingAssetNotice, StageRender, SvgColorMode, build_web_snippet, compute_view_box, render_export_svg,
 		render_layer_swatch_svg, render_stage, xml_escape,
 	},
+	theme::{ResolvedAppearance, Tone, generate_unuit_theme_css, resolve_daily_appearance},
 };
 
 #[cfg(test)]
@@ -289,27 +291,32 @@ mod tests {
 			.unwrap()
 			.replace("\r\n", "\n");
 		let index_html = std::fs::read_to_string(root.join("site/index.html")).unwrap();
-		assert!(index_html.contains("./licenses.html") && index_html.contains("./LICENSE"));
+		assert!(index_html.contains("./licenses.html") && index_html.contains("./LICENSE") && index_html.contains("./unuit-theme.css"));
 
-		let lock_body = std::fs::read_to_string(root.join("Cargo.lock")).unwrap();
-		let mut current_name = String::new();
-		let mut current_ver = String::new();
-		for line in lock_body.lines() {
-			if let Some(rest) = line.strip_prefix("name = \"") {
-				current_name = rest.trim_end_matches('"').to_string();
-			} else if let Some(rest) = line.strip_prefix("version = \"") {
-				current_ver = rest.trim_end_matches('"').to_string();
-			} else if line.starts_with("source = \"registry+") {
-				let needle = format!("{current_name} {current_ver}");
-				assert!(
-					notices_txt.contains(&needle),
-					"Cargo.lock dependency `{needle}` missing from site/THIRD_PARTY_NOTICES.txt"
-				);
-				assert!(
-					licenses_html.contains(&needle),
-					"Cargo.lock dependency `{needle}` missing from site/licenses.html"
-				);
-			}
+		let actual_theme_css = std::fs::read_to_string(root.join("site/unuit-theme.css"))
+			.unwrap()
+			.replace("\r\n", "\n");
+		assert_eq!(
+			actual_theme_css,
+			generate_unuit_theme_css(),
+			"site/unuit-theme.css must match generated unuit theme tokens"
+		);
+
+		let gate_cfg = std::fs::read_to_string(root.join("unpm-gate.json")).unwrap();
+		assert!(
+			gate_cfg.contains("\"lace-wasm\"") && gate_cfg.contains("\"wasm32-unknown-unknown\""),
+			"unpm-gate.json must prune notices for lace-wasm / wasm32-unknown-unknown"
+		);
+
+		for needle in ["unuit 2.0.0", "ttf-parser 0.25.1", "wasm-bindgen 0.2.130"] {
+			assert!(
+				notices_txt.contains(needle),
+				"WASM runtime dependency `{needle}` missing from site/THIRD_PARTY_NOTICES.txt"
+			);
+			assert!(
+				licenses_html.contains(needle),
+				"WASM runtime dependency `{needle}` missing from site/licenses.html"
+			);
 		}
 
 		for ofl_file in ["ElsieSwashCaps-OFL.txt", "Parisienne-OFL.txt", "CinzelDecorative-OFL.txt"] {

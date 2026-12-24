@@ -1,23 +1,24 @@
 /* U.N. Lace Design Studio 2.0.0 — Self-contained Atelier Stylesheet (MIT License) */
 
 :root,
-html[data-lace-theme="nocturne"] {
+html[data-lace-theme="nocturne"],
+html[data-lace-theme="amethyst"] {
 	color-scheme: dark;
-	--lace-bg: #0b0f18;
-	--lace-panel: #121826;
-	--lace-raised: #192133;
-	--lace-field: #0e131f;
-	--lace-border: #2c3750;
-	--lace-border-strong: #46567a;
-	--lace-text: #f3efe6;
-	--lace-muted: #abb5ca;
-	--lace-primary: #e6c26b;
-	--lace-on-primary: #101420;
-	--lace-primary-hover: #f2d282;
-	--lace-hover: rgba(243, 239, 230, 0.07);
-	--lace-select-bg: rgba(230, 194, 107, 0.13);
-	--lace-select-bar: #e6c26b;
-	--lace-focus: #b9caff;
+	--lace-bg: var(--un-surface);
+	--lace-panel: color-mix(in srgb, var(--un-text) 4%, var(--un-surface));
+	--lace-raised: color-mix(in srgb, var(--un-text) 8%, var(--un-surface));
+	--lace-field: color-mix(in srgb, #000000 18%, var(--un-surface));
+	--lace-border: color-mix(in srgb, var(--un-boundary) 40%, var(--un-surface));
+	--lace-border-strong: color-mix(in srgb, var(--un-boundary) 72%, var(--un-surface));
+	--lace-text: var(--un-text);
+	--lace-muted: var(--un-secondary);
+	--lace-primary: var(--un-primary);
+	--lace-on-primary: var(--un-on-primary);
+	--lace-primary-hover: color-mix(in srgb, #ffffff 16%, var(--un-primary));
+	--lace-hover: color-mix(in srgb, var(--un-text) 7%, var(--un-surface));
+	--lace-select-bg: color-mix(in srgb, var(--un-primary) 13%, var(--un-surface));
+	--lace-select-bar: var(--un-primary);
+	--lace-focus: var(--un-focus);
 	--lace-warning-bg: rgba(255, 190, 110, 0.12);
 	--lace-warning-fg: #ffd296;
 	--lace-error-fg: #ff9fa8;
@@ -25,46 +26,24 @@ html[data-lace-theme="nocturne"] {
 
 html[data-lace-theme="porcelain"] {
 	color-scheme: light;
-	--lace-bg: #f7f3eb;
-	--lace-panel: #efe9dd;
-	--lace-raised: #fcfaf5;
+	--lace-bg: var(--un-surface);
+	--lace-panel: color-mix(in srgb, var(--un-text) 4%, var(--un-surface));
+	--lace-raised: color-mix(in srgb, #ffffff 55%, var(--un-surface));
 	--lace-field: #ffffff;
-	--lace-border: #cbc2b2;
-	--lace-border-strong: #8f8473;
-	--lace-text: #171c2a;
-	--lace-muted: #525a6e;
-	--lace-primary: #1c2438;
-	--lace-on-primary: #faf6ee;
-	--lace-primary-hover: #2c3856;
-	--lace-hover: rgba(23, 28, 42, 0.06);
-	--lace-select-bg: rgba(28, 36, 56, 0.09);
-	--lace-select-bar: #1c2438;
-	--lace-focus: #55429e;
+	--lace-border: color-mix(in srgb, var(--un-boundary) 45%, var(--un-surface));
+	--lace-border-strong: var(--un-boundary);
+	--lace-text: var(--un-text);
+	--lace-muted: var(--un-secondary);
+	--lace-primary: var(--un-primary);
+	--lace-on-primary: var(--un-on-primary);
+	--lace-primary-hover: color-mix(in srgb, var(--un-on-primary) 12%, var(--un-primary));
+	--lace-hover: color-mix(in srgb, var(--un-text) 6%, var(--un-surface));
+	--lace-select-bg: color-mix(in srgb, var(--un-primary) 9%, var(--un-surface));
+	--lace-select-bar: var(--un-primary);
+	--lace-focus: var(--un-focus);
 	--lace-warning-bg: rgba(168, 98, 16, 0.11);
 	--lace-warning-fg: #6b3d04;
 	--lace-error-fg: #9e1c2b;
-}
-
-html[data-lace-theme="amethyst"] {
-	color-scheme: dark;
-	--lace-bg: #151020;
-	--lace-panel: #1e172d;
-	--lace-raised: #281f3b;
-	--lace-field: #130e1d;
-	--lace-border: #40325a;
-	--lace-border-strong: #68528e;
-	--lace-text: #f7f0fa;
-	--lace-muted: #c4b5d4;
-	--lace-primary: #ebc675;
-	--lace-on-primary: #181124;
-	--lace-primary-hover: #f5d68e;
-	--lace-hover: rgba(247, 240, 250, 0.08);
-	--lace-select-bg: rgba(235, 198, 117, 0.14);
-	--lace-select-bar: #ebc675;
-	--lace-focus: #d6bfff;
-	--lace-warning-bg: rgba(255, 195, 120, 0.13);
-	--lace-warning-fg: #ffd6a0;
-	--lace-error-fg: #ffa3b1;
 }
 
 *,

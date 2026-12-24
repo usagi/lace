@@ -224,35 +224,52 @@ function announce(msg) {
 	if (el) el.textContent = msg;
 }
 
-/* --- 1. Appearance Theme Management (System -> Nocturne/Porcelain + Manual Amethyst, preserveThemeEdit) --- */
+/* --- 1. Appearance Theme Management (System -> Nocturne/Porcelain + Manual Amethyst via unuit 2.0.0, preserveThemeEdit) --- */
+
+function currentOsScheme() {
+	if (!window.matchMedia) return null;
+	if (window.matchMedia("(prefers-color-scheme: light)").matches) return "light";
+	if (window.matchMedia("(prefers-color-scheme: dark)").matches) return "dark";
+	return null;
+}
 
 function resolveAppearance(pref) {
-	if (pref === "nocturne" || pref === "porcelain" || pref === "amethyst") {
-		if (pref !== "amethyst") state.lastDailyTheme = pref;
-		return pref;
+	const osScheme = currentOsScheme();
+	if (state.engine && typeof LaceEngine.resolveAppearanceJson === "function") {
+		return JSON.parse(LaceEngine.resolveAppearanceJson(pref ?? null, osScheme, state.lastDailyTheme));
 	}
-	const mqLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
-	const mqDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-	if (mqLight) {
-		state.lastDailyTheme = "porcelain";
-		return "porcelain";
+	const normalized = pref === null || pref === undefined ? "system" : pref;
+	let activePrefKey = null;
+	let themeKey = null;
+	if (normalized === "nocturne" || normalized === "porcelain" || normalized === "amethyst") {
+		activePrefKey = normalized;
+		themeKey = normalized;
+	} else {
+		if (normalized === "system") activePrefKey = "system";
+		if (osScheme === "light") themeKey = "porcelain";
+		else if (osScheme === "dark") themeKey = "nocturne";
+		else themeKey = state.lastDailyTheme === "porcelain" ? "porcelain" : "nocturne";
 	}
-	if (mqDark) {
-		state.lastDailyTheme = "nocturne";
-		return "nocturne";
-	}
-	return state.lastDailyTheme || "nocturne";
+	return {
+		theme_key: themeKey,
+		active_pref_key: activePrefKey,
+		is_dark: themeKey !== "porcelain",
+		remember_daily_key: themeKey !== "amethyst" ? themeKey : null,
+	};
 }
 
 function applyAppearance(pref, persist = false) {
 	state.themePref = pref;
-	const resolved = resolveAppearance(pref);
-	document.documentElement.dataset.laceTheme = resolved;
-	for (const btn of document.querySelectorAll("#theme-group > button")) {
-		btn.setAttribute("aria-pressed", String(btn.dataset.themePref === pref));
+	const res = resolveAppearance(pref);
+	if (res.remember_daily_key) {
+		state.lastDailyTheme = res.remember_daily_key;
 	}
-	if (persist) {
-		safeStorageSet(APPEARANCE_KEY, pref);
+	document.documentElement.dataset.laceTheme = res.theme_key;
+	for (const btn of document.querySelectorAll("#theme-group > button")) {
+		btn.setAttribute("aria-pressed", String(res.active_pref_key !== null && btn.dataset.themePref === res.active_pref_key));
+	}
+	if (persist && res.active_pref_key !== null) {
+		safeStorageSet(APPEARANCE_KEY, res.active_pref_key);
 	}
 }
 
@@ -1108,9 +1125,13 @@ function wireEvents() {
 		btn.addEventListener("click", () => applyAppearance(btn.dataset.themePref, true));
 	}
 	if (window.matchMedia) {
-		window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
-			if (state.themePref === "system") applyAppearance("system", false);
-		});
+		const onSchemeChange = () => {
+			if (state.themePref === null || state.themePref === "system") {
+				applyAppearance(state.themePref, false);
+			}
+		};
+		window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", onSchemeChange);
+		window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", onSchemeChange);
 	}
 
 	// Language toggle
@@ -1691,10 +1712,9 @@ async function copyWithFeedback(btn, text) {
 }
 
 async function boot() {
-	// 1. Restore local UI appearance & language preferences without touching shared artwork
+	// 1. Restore local UI appearance & language preferences without overwriting unknown future keys
 	const storedTheme = safeStorageGet(APPEARANCE_KEY);
-	const initialPref = ["system", "nocturne", "porcelain", "amethyst"].includes(storedTheme) ? storedTheme : "system";
-	applyAppearance(initialPref, false);
+	applyAppearance(storedTheme, false);
 
 	const storedLang = safeStorageGet(LANG_KEY);
 	const navJa = (navigator.language || "").toLowerCase().startsWith("ja");
@@ -1713,6 +1733,8 @@ async function boot() {
 		}),
 	);
 	state.engine = engine;
+	// Re-resolve appearance authoritatively through unuit in WASM (never mutating storage)
+	applyAppearance(state.themePref, false);
 
 	// 3. Load initial artwork from `#v=2&r=...` recipe hash or default preset
 	let initialDoc = null;

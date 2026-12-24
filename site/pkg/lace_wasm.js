@@ -437,6 +437,48 @@ export class LaceEngine {
         }
     }
     /**
+     * Resolves daily theme appearance via `lace-core` + `unuit::theme::Surface`.
+     *
+     * # Errors
+     * Returns a JS error if JSON serialization fails.
+     * @param {string | null} [stored_pref]
+     * @param {string | null} [os_scheme]
+     * @param {string | null} [previous_daily]
+     * @returns {string}
+     */
+    static resolveAppearanceJson(stored_pref, os_scheme, previous_daily) {
+        let deferred5_0;
+        let deferred5_1;
+        try {
+            let ptr0, len0, ptr1, len1, ptr2, len2;
+            try {
+                ptr0 = isLikeNone(stored_pref) ? 0 : passStringToWasm0(stored_pref, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len0 = WASM_VECTOR_LEN;
+                ptr1 = isLikeNone(os_scheme) ? 0 : passStringToWasm0(os_scheme, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len1 = WASM_VECTOR_LEN;
+                ptr2 = isLikeNone(previous_daily) ? 0 : passStringToWasm0(previous_daily, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len2 = WASM_VECTOR_LEN;
+            } catch (e) {
+                if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+                if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+                if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+                throw e;
+            }
+            const ret = wasm.laceengine_resolveAppearanceJson(ptr0, len0, ptr1, len1, ptr2, len2);
+            var ptr4 = ret[0];
+            var len4 = ret[1];
+            if (ret[3]) {
+                ptr4 = 0; len4 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred5_0 = ptr4;
+            deferred5_1 = len4;
+            return getStringFromWasm0(ptr4, len4);
+        } finally {
+            wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+        }
+    }
+    /**
      * Validates and normalizes an external SVG `<path d="...">` string without allowing DOM injection.
      *
      * # Errors
@@ -507,6 +549,10 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function isLikeNone(x) {
+    return x === undefined || x === null;
 }
 
 function passArray8ToWasm0(arg, malloc) {
