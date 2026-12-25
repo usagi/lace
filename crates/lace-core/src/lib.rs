@@ -1,4 +1,4 @@
-//! Core library for **U.N. Lace Design Studio** (`usagi/lace` `2.1.1`).
+//! Core library for **U.N. Lace Design Studio** (`usagi/lace` `2.2.0`).
 //!
 //! Pure-safe-Rust 2D Bézier lace geometry, `ttf-parser` font glyph outlining, 4 motif engines,
 //! 3 layout topologies (`Doily`, `Ribbon`, `Frame`), and `#v=2&...` recipe serialization.
@@ -26,8 +26,10 @@ pub use crate::{
 		fundamental_ribbon_periods, render_export_svg, render_layer_swatch_svg, render_stage, xml_escape,
 	},
 	theme::{ResolvedAppearance, Tone, generate_unuit_theme_css, resolve_daily_appearance},
-	unitypackage::{UnityMaterialPreset, UnityPackageOptions, build_unity_package},
-	vroidcustomitem::{VroidClothingSlot, VroidCustomItemOptions, VroidPlacementPreset, build_vroid_custom_item},
+	unitypackage::{UnityMaterialPreset, UnityPackageOptions, build_unity_package, generate_relief_maps},
+	vroidcustomitem::{
+		VroidClothingSlot, VroidCustomItemOptions, VroidPlacementPreset, build_vroid_custom_item, render_vroid_uv_preview_rgba,
+	},
 };
 
 #[cfg(test)]
@@ -312,7 +314,7 @@ mod tests {
 			"unpm-gate.json must prune notices for lace-wasm / wasm32-unknown-unknown"
 		);
 
-		for needle in ["unuit 2.0.0", "ttf-parser 0.25.1", "wasm-bindgen 0.2.130"] {
+		for needle in ["unuit 2.0.0", "ttf-parser 0.25.1", "wasm-bindgen 0.2.131", "wgpu 31.0.1"] {
 			assert!(
 				notices_txt.contains(needle),
 				"WASM runtime dependency `{needle}` missing from site/THIRD_PARTY_NOTICES.txt"

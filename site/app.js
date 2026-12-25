@@ -1,287 +1,88 @@
-// U.N. Lace Design Studio 2.1.1 — Thin HTML/SVG Controller over Rust+WASM (MIT License)
+// U.N. Lace Design Studio 2.2.0 — Thin HTML/SVG Controller over Rust+WASM (MIT License)
 
-import init, { LaceEngine } from "./pkg/lace_wasm.js";
+import init, { LaceEngine, LacePreview3d } from "./pkg/lace_wasm.js";
+import { I18N } from "./js/i18n.js";
+import {
+	APPEARANCE_KEY,
+	BACKING_INFO,
+	BUNDLED_FONTS,
+	LANG_KEY,
+	MAX_RASTER_PIXELS,
+	MAX_UNDO,
+	loadExportPrefs,
+	safeStorageGet,
+	safeStorageSet,
+	saveExportPrefs,
+	state,
+} from "./js/state.js";
 
-const APPEARANCE_KEY = "usagi.lace.appearance";
-const LANG_KEY = "usagi.lace.lang";
-const MAX_UNDO = 64;
-const MAX_RASTER_PIXELS = 33_554_432; // 32 MP browser canvas safety cap
+let exportWorker = null;
+let exportWorkerDisabled = false;
+let exportTaskSeq = 1;
+const pendingWorkerTasks = new Map();
+let preview3d = null;
+let preview3dInitPromise = null;
+let preview3dFailed = false;
+const active3dPointers = new Map();
+let last3dMiddlePress = 0;
+let uvPreviewTimer = 0;
+let preview3dTimer = 0;
+let cachedPreviewCanvas = null;
+let cachedPreviewKey = "";
+let cachedPreview3dCanvas = null;
+let cachedPreview3dKey = "";
 
-const BUNDLED_FONTS = [
-	{ id: "elsie-swash", name: "Elsie Swash Caps", url: "./fonts/ElsieSwashCaps-Regular.ttf" },
-	{ id: "parisienne", name: "Parisienne Script", url: "./fonts/Parisienne-Regular.ttf" },
-	{ id: "cinzel-decorative", name: "Cinzel Decorative", url: "./fonts/CinzelDecorative-Regular.ttf" },
-];
+function getExportWorker() {
+	if (exportWorkerDisabled || typeof Worker === "undefined") return null;
+	if (exportWorker) return exportWorker;
+	try {
+		const worker = new Worker(new URL("./js/export-worker.js", import.meta.url), { type: "module" });
+		worker.addEventListener("message", (ev) => {
+			const { id, ok, bytesBuffer, error } = ev.data || {};
+			const entry = pendingWorkerTasks.get(id);
+			if (!entry) return;
+			pendingWorkerTasks.delete(id);
+			if (ok) {
+				entry.resolve(new Uint8Array(bytesBuffer));
+			} else {
+				entry.reject(new Error(error || "Export worker failed"));
+			}
+		});
+		worker.addEventListener("error", (ev) => {
+			exportWorkerDisabled = true;
+			for (const entry of pendingWorkerTasks.values()) {
+				entry.reject(new Error(ev.message || "Worker error"));
+			}
+			pendingWorkerTasks.clear();
+		});
+		exportWorker = worker;
+		return worker;
+	} catch {
+		exportWorkerDisabled = true;
+		return null;
+	}
+}
 
-const BACKING_INFO = {
-	navy: { hex: "#101829", ja: "濃紺", en: "Navy" },
-	ecru: { hex: "#F3ECE0", ja: "生成り", en: "Ecru" },
-	obsidian: { hex: "#080A0F", ja: "黒曜", en: "Obsidian" },
-	porcelain: { hex: "#FFFFFF", ja: "白磁", en: "White" },
-	plum: { hex: "#1D152B", ja: "宵紫", en: "Plum" },
-	checker: { hex: null, ja: "透過確認", en: "Checker" },
-};
-
-const I18N = {
-	ja: {
-		topo_doily: "円 Doily",
-		topo_ribbon: "帯 Ribbon",
-		topo_frame: "枠 Frame",
-		borrow_btn: "部分借用 ▾",
-		borrow_palette: "選択作例の「糸色」だけ借りる",
-		borrow_border: "選択作例の「外縁層」だけ借りる",
-		randomize: "🎲 振直す",
-		theme_nocturne: "夜想",
-		theme_porcelain: "白磁",
-		theme_amethyst: "宵紫",
-		layers_title: "層（レイヤー）",
-		add_layer: "＋ 追加",
-		dup_layer: "複製",
-		del_layer: "削除",
-		layers_hint: "📌固定した層は「振直す」や「部分借用」でも保護されます。",
-		backing_lbl: "見本の下地（表示のみ）:",
-		bg_navy: "濃紺",
-		bg_ecru: "生成り",
-		bg_obsidian: "黒曜",
-		bg_white: "白磁",
-		bg_plum: "宵紫",
-		bg_checker: "透過確認",
-		unit_guide: "基準1単位ガイド",
-		three_periods: "3周期連結プレビュー",
-		tab_tune: "調整（パラメーター）",
-		tab_export: "保存・出力・共有",
-		m_layers: "層",
-		m_tune: "調整",
-		m_export: "出力",
-		hd_primary: "基本造形（一手で変化）",
-		lbl_divisions: "分割・反復数",
-		lbl_radius_doily: "半径",
-		lbl_radius_ribbon: "帯の上下位置",
-		lbl_radius_frame: "枠の内外オフセット",
-		lbl_scale: "モチーフ寸法",
-		lbl_mirror: "鏡映対称（万華鏡折り返し）",
-		lbl_frieze: "帯の並び方",
-		frieze_hop: "同じ向きで反復",
-		frieze_sidle: "左右鏡合わせ",
-		frieze_jump: "上下折り返し",
-		frieze_glide: "上下交互ステップ",
-		frieze_spinning_sidle: "上下左右の四方対称",
-		lbl_orientation: "文字・兎紋の向き保持",
-		hd_engine: "モチーフ生成器（4種＋持込）",
-		hd_thread: "糸の仕立て・色・透過度",
-		lbl_style: "描画方式",
-		lbl_stroke_w: "糸の太さ",
-		lbl_color: "糸色",
-		lbl_opacity: "不透明度",
-		hd_transform: "精密ローカル変形（回転・シフト・傾き）",
-		hd_export_preview: "実出力プレビュー",
-		lbl_export_bg: "書き出し背景",
-		copy_backing: "見本の下地色を使う",
-		hd_svg_export: "ベクター SVG 出力（フォント非依存・純粋輪郭）",
-		dl_svg: "SVGを保存 (.svg)",
-		copy_svg: "SVGコードをコピー",
-		hd_raster_export: "画像・衣装テクスチャー出力 (PNG / WebP)",
-		print_btn: "🖨 型紙を印刷（白紙・墨線）",
-		share_btn: "🔗 共有URLをコピー",
-		save_recipe: "レシピJSONを保存",
-		load_recipe: "レシピJSONを読込…",
-		sep_fmt: (b, e) => `見本：${b} ｜ 出力：${e}`,
-		transparent: "透過",
-		copied: "コピーしました ✓",
-		local_font_share_warn: "※ ローカル持込フォント使用中：URLにはフォントを含めないため、受け手側で書体の指定が必要です（見た目固定の共有はSVG保存をご利用ください）。",
-		awaiting_font_msg: (layers) => `共有レシピ内の層（${layers}）は手元のフォント待ちです。対象層を選んで .ttf / .otf を読み込むか、同梱書体を選んでください（無断の代替置換は行いません）。`,
-		missing_glyphs_msg: (layers) => `層（${layers}）の選択書体に未収録の文字が含まれているため描画を停止しました。別の書体または文字を指定してください。`,
-		invalid_path_msg: (layers) => `層（${layers}）のカスタム SVG パスが不正なため描画をスキップしました。パス記述を確認してください。`,
-		command_limit_msg: (layers) => `総コマンド数が上限を超えたため、層（${layers}）の描画を省略しました。分割数または層数を減らしてください。`,
-		boot_hash_error: (msg) => `共有URLレシピの読み込みに失敗したため既定作例を表示しています: ${msg}`,
-		export_missing_confirm: (layers) => `未描画または欠損のある層があります（${layers}）。このまま不完全な状態で書き出しますか？`,
-		contrast_hint: "白・淡色の糸が見えにくい場合は、糸色を変えずに見本下地を濃紺へ戻せます。",
-		restore_navy: "濃紺下地へ戻す",
-		hd_unity_export: "3Dアバター衣装パッケージ (.unitypackage)",
-		lbl_unity_material: "マテリアル設定",
-		lbl_unity_albedo: "Albedo 糸色モード",
-		lbl_unity_normal: "立体法線マップ・高さマップを自動生成して同梱",
-		lbl_unity_normal_strength: "刺繍の立体感（法線の強さ）",
-		btn_unity_dl: ".unitypackage を保存",
-		unity_wrap_repeat: (w, h) => `帯シームレス ${w}×${h} → U: Repeat / V: Clamp 自動設定`,
-		unity_wrap_clamp: (w, h) => `円 / 枠 ${w}×${h} → U: Clamp / V: Clamp 自動設定`,
-		unity_building: "パッケージを生成中…",
-		unity_done: (name, kb, count, wrap) => `保存しました: ${name} (${kb} KB · ${count}点 · ${wrap})`,
-		unity_error: (msg) => `生成エラー: ${msg}`,
-		unity_license_note: "※ lilToon プリセットもピンク化防止のため Standard シェーダーで生成し、_MainTex / _BumpMap / _AlphaMask を事前割り当てしています。内蔵モチーフおよび同梱 SIL OFL 1.1 フォントから生成した衣装テクスチャーはアバターへ自由に同梱・配布できます。",
-		hd_vroid_export: "VRoid Studio 衣装アイテム (.vroidcustomitem)",
-		lbl_vroid_preset: "配置する衣装部位・位置",
-		lbl_vroid_repeats: "横方向の繰り返し数",
-		lbl_vroid_y_offset: "上下位置の微調整 (px)",
-		btn_vroid_dl: ".vroidcustomitem を保存",
-		vroid_building: "アイテムを生成中…",
-		vroid_done: (name, kb, slotLabel) => `保存しました: ${name} (${kb} KB · ${slotLabel})`,
-		vroid_error: (msg) => `生成エラー: ${msg}`,
-		vroid_license_note: "※ VRoid Studio 2.18.0（N00 素体）実機検証済。「カスタムアイテムをインポート」からそのまま重ね着できます。内蔵モチーフおよび同梱 SIL OFL 1.1 書体から生成したテクスチャーは自由にアバターへ同梱・配布できます。",
-		vroid_slot_socks: "レッグウェア (N00) · 2048×2048 透過重ね着",
-		vroid_slot_innertop: "上半身インナー (N00) · 2048×2048 透過重ね着",
-		vroid_slot_innerbottom: "下半身インナー (N00) · 2048×2048 透過重ね着",
-		vp_socks_thigh: "レッグウェア：太もも帯（ニーハイ縁）",
-		vp_socks_calf: "レッグウェア：ふくらはぎ帯",
-		vp_socks_ankle: "レッグウェア：足首帯",
-		vp_innertop_collar: "上半身インナー：襟元・デコルテ帯",
-		vp_innertop_waist: "上半身インナー：ウエスト・アンダー帯",
-		vp_innertop_chest: "上半身インナー：胸元メダリオン（円／枠向け）",
-		vp_innerbottom_waist: "下半身インナー：ウエスト帯",
-	},
-	en: {
-		topo_doily: "Doily",
-		topo_ribbon: "Ribbon",
-		topo_frame: "Frame",
-		borrow_btn: "Borrow ▾",
-		borrow_palette: "Borrow Thread Palette from Preset",
-		borrow_border: "Borrow Outer Trim Layer from Preset",
-		randomize: "🎲 Re-roll",
-		theme_nocturne: "Nocturne",
-		theme_porcelain: "Porcelain",
-		theme_amethyst: "Amethyst",
-		layers_title: "Layers",
-		add_layer: "+ Add",
-		dup_layer: "Duplicate",
-		del_layer: "Delete",
-		layers_hint: "📌 Pinned layers stay protected during Re-roll and Borrow.",
-		backing_lbl: "Preview Backing (Display only):",
-		bg_navy: "Navy",
-		bg_ecru: "Ecru",
-		bg_obsidian: "Obsidian",
-		bg_white: "White",
-		bg_plum: "Plum",
-		bg_checker: "Checker",
-		unit_guide: "1-Unit Guide",
-		three_periods: "3-Period Tile View",
-		tab_tune: "Tune Parameters",
-		tab_export: "Export & Share",
-		m_layers: "Layers",
-		m_tune: "Tune",
-		m_export: "Export",
-		hd_primary: "Primary Form",
-		lbl_divisions: "Divisions / Repeats",
-		lbl_radius_doily: "Radius",
-		lbl_radius_ribbon: "Vertical Offset",
-		lbl_radius_frame: "Border Offset",
-		lbl_scale: "Motif Scale",
-		lbl_mirror: "Kaleidoscope Mirror",
-		lbl_frieze: "Ribbon Pattern Repeat",
-		frieze_hop: "Repeat (Same Direction)",
-		frieze_sidle: "Left-Right Mirror Pairs",
-		frieze_jump: "Top-Bottom Mirror",
-		frieze_glide: "Alternating Step (Vine)",
-		frieze_spinning_sidle: "4-Way Mirror",
-		lbl_orientation: "Motif Chirality / Orientation",
-		hd_engine: "Motif Generator (4 Engines + Custom)",
-		hd_thread: "Thread Style, Color & Opacity",
-		lbl_style: "Thread Render",
-		lbl_stroke_w: "Thread Weight",
-		lbl_color: "Thread Color",
-		lbl_opacity: "Opacity",
-		hd_transform: "Precision Local Transform",
-		hd_export_preview: "Actual Output Preview",
-		lbl_export_bg: "Export Background",
-		copy_backing: "Use Backing Color",
-		hd_svg_export: "Vector SVG Export (Font-Independent Outlines)",
-		dl_svg: "Download SVG (.svg)",
-		copy_svg: "Copy SVG Markup",
-		hd_raster_export: "Raster & Costume Texture Export (PNG / WebP)",
-		print_btn: "🖨 Print Pattern (White / Black Ink)",
-		share_btn: "🔗 Copy Share URL",
-		save_recipe: "Save Recipe JSON",
-		load_recipe: "Load Recipe JSON…",
-		sep_fmt: (b, e) => `Preview: ${b} | Export: ${e}`,
-		transparent: "Transparent",
-		copied: "Copied ✓",
-		local_font_share_warn: "Note: Local user font active. Font bytes are never embedded in URLs; recipients must load their own font (or share exported outlined SVG).",
-		awaiting_font_msg: (layers) => `Layer (${layers}) awaits a local font file. Select that layer and load a .ttf / .otf file or choose a bundled SIL OFL font (never silently substituted).`,
-		missing_glyphs_msg: (layers) => `Layer (${layers}) contains characters missing from the selected font and was skipped.`,
-		invalid_path_msg: (layers) => `Layer (${layers}) has an invalid custom SVG path and was skipped.`,
-		command_limit_msg: (layers) => `Layer (${layers}) exceeded the total path command safety cap and was omitted.`,
-		boot_hash_error: (msg) => `Failed to load recipe from URL hash (showing default preset): ${msg}`,
-		export_missing_confirm: (layers) => `Some layers are missing or omitted (${layers}). Export incomplete artwork anyway?`,
-		contrast_hint: "Light threads look subtle on light cloth — switch preview backing back to Navy without altering thread colors.",
-		restore_navy: "Switch to Navy Backing",
-		hd_unity_export: "3D Avatar Package (.unitypackage)",
-		lbl_unity_material: "Material Preset",
-		lbl_unity_albedo: "Albedo Thread Mode",
-		lbl_unity_normal: "Generate Normal & Height maps for stitched relief",
-		lbl_unity_normal_strength: "Embroidery Relief (Normal Strength)",
-		btn_unity_dl: "Save .unitypackage",
-		unity_wrap_repeat: (w, h) => `Seamless Ribbon ${w}×${h} → Auto U: Repeat / V: Clamp`,
-		unity_wrap_clamp: (w, h) => `Doily / Frame ${w}×${h} → Auto U: Clamp / V: Clamp`,
-		unity_building: "Building .unitypackage…",
-		unity_done: (name, kb, count, wrap) => `Saved: ${name} (${kb} KB · ${count} assets · ${wrap})`,
-		unity_error: (msg) => `Export error: ${msg}`,
-		unity_license_note: "Note: lilToon presets use Unity's built-in Standard shader as a safe fallback (never pink) with _MainTex, _BumpMap, and _AlphaMask pre-assigned. Textures created with built-in motifs and bundled SIL OFL 1.1 fonts may be distributed freely inside your avatars.",
-		hd_vroid_export: "VRoid Studio Item (.vroidcustomitem)",
-		lbl_vroid_preset: "Garment Slot & Placement",
-		lbl_vroid_repeats: "Horizontal Repeats",
-		lbl_vroid_y_offset: "Vertical Offset (px)",
-		btn_vroid_dl: "Save .vroidcustomitem",
-		vroid_building: "Building .vroidcustomitem…",
-		vroid_done: (name, kb, slotLabel) => `Saved: ${name} (${kb} KB · ${slotLabel})`,
-		vroid_error: (msg) => `Export error: ${msg}`,
-		vroid_license_note: "Note: Verified on VRoid Studio 2.18.0 (N00 base). Import directly via 'Import custom item'. Textures created with built-in motifs and bundled SIL OFL 1.1 fonts may be distributed freely inside your avatars.",
-		vroid_slot_socks: "Socks (N00) · 2048×2048 Skin Overlay",
-		vroid_slot_innertop: "InnerTop (N00) · 2048×2048 Skin Overlay",
-		vroid_slot_innerbottom: "InnerBottom (N00) · 2048×2048 Skin Overlay",
-		vp_socks_thigh: "Socks: Thigh-high band",
-		vp_socks_calf: "Socks: Calf band",
-		vp_socks_ankle: "Socks: Ankle trim",
-		vp_innertop_collar: "InnerTop: Collar / Décolleté band",
-		vp_innertop_waist: "InnerTop: Waist / Underbust band",
-		vp_innertop_chest: "InnerTop: Chest medallion (Doily / Frame)",
-		vp_innerbottom_waist: "InnerBottom: Waist band",
-	},
-};
-
-const state = {
-	engine: null,
-	lang: "ja",
-	themePref: "system",
-	lastDailyTheme: "nocturne",
-	backing: "navy",
-	zoom: 1.0,
-	showUnitGuide: true,
-	ribbonThreePeriodsPreview: true,
-	rightTab: "tune",
-	mobileTab: "tune",
-
-	// Strictly independent document & selection state (UNUIT architecture)
-	committedDoc: null,
-	draftDoc: null,
-	scrubBaselineJson: null,
-	selectedLayerId: null,
-	hoverLayerId: null,
-	dragState: null,
-	isComposing: false,
-
-	undoStack: [],
-	redoStack: [],
-	rafPending: false,
-	localFontCounter: 1,
-	lastMissingAssets: [],
-	bootNotice: null,
-
-	// Export state (strictly decoupled from preview backing!)
-	exportBgMode: "transparent",
-	exportBgHex: "#101829",
-	exportRibbonPeriods: 1,
-	svgColorMode: "fixed-colors",
-	rasterFormat: "png",
-	rasterChannel: "fixed-colors",
-	exportWidth: 2048,
-	exportHeight: 2048,
-	unityMaterialPreset: "standard-cutout",
-	unityAlbedoMode: "white-thread-alpha",
-	unityIncludeNormal: true,
-	unityNormalStrength: 1.8,
-	vroidPlacement: "socks-thigh",
-	vroidRepeats: 6,
-	vroidYOffset: 0,
-};
+async function runPackageBuildInWorker(kind, docJson, optsJson, rgbaBytes, width, height) {
+	const worker = getExportWorker();
+	if (worker) {
+		try {
+			const id = exportTaskSeq++;
+			const copy = rgbaBytes.slice().buffer;
+			return await new Promise((resolve, reject) => {
+				pendingWorkerTasks.set(id, { resolve, reject });
+				worker.postMessage({ id, kind, docJson, optsJson, rgbaBuffer: copy, width, height }, [copy]);
+			});
+		} catch {
+			exportWorkerDisabled = true;
+		}
+	}
+	// Honest fallback to main-thread WASM if Worker is unavailable
+	if (kind === "unity") {
+		return LaceEngine.buildUnityPackage(docJson, optsJson, rgbaBytes, width, height);
+	}
+	return LaceEngine.buildVroidCustomItem(docJson, optsJson, rgbaBytes, width, height);
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -292,22 +93,6 @@ function activeDoc() {
 function activeLayer(doc = activeDoc()) {
 	if (!doc || !doc.layers.length) return null;
 	return doc.layers.find((l) => l.id === state.selectedLayerId) || doc.layers[0];
-}
-
-function safeStorageGet(key) {
-	try {
-		return window.localStorage.getItem(key);
-	} catch {
-		return null;
-	}
-}
-
-function safeStorageSet(key, val) {
-	try {
-		window.localStorage.setItem(key, val);
-	} catch {
-		// Works seamlessly even when storage is blocked
-	}
 }
 
 function announce(msg) {
@@ -402,6 +187,17 @@ function applyLanguage(lang, persist = false) {
 	}
 	$("lbl-unit-guide").textContent = t.unit_guide;
 	$("lbl-three-periods").textContent = t.three_periods;
+	$("btn-mode-2d").textContent = t.mode_2d;
+	$("btn-mode-3d").textContent = t.mode_3d;
+	$("btn-shape-cylinder").textContent = t.shape_cylinder;
+	$("btn-shape-frill").textContent = t.shape_frill;
+	$("btn-shape-plane").textContent = t.shape_plane;
+	$("lbl-3d-light").textContent = t.lbl_3d_light;
+	$("lbl-3d-mannequin").textContent = t.lbl_3d_mannequin;
+	$("btn-tone-torso").textContent = t.mannequin_torso;
+	$("btn-tone-skin").textContent = t.mannequin_skin;
+	$("btn-3d-reset").textContent = t.btn_3d_reset;
+	$("lbl-3d-hint").textContent = t.preview_3d_hint;
 	$("tab-btn-tune").textContent = t.tab_tune;
 	$("tab-btn-export").textContent = t.tab_export;
 	$("m-tab-layers").textContent = t.m_layers;
@@ -425,8 +221,50 @@ function applyLanguage(lang, persist = false) {
 			if (fMap[opt.value]) opt.textContent = fMap[opt.value];
 		}
 	}
+	const setSelectLabels = (id, map) => {
+		const sel = $(id);
+		if (!sel) return;
+		for (const opt of sel.options) {
+			if (map[opt.value]) opt.textContent = map[opt.value];
+		}
+	};
+	$("lbl-ribbon-mode").textContent = t.lbl_ribbon_mode;
+	setSelectLabels("select-ribbon-mode", {
+		"seamless-tile": t.rm_seamless,
+		"capped-divider": t.rm_capped,
+	});
 	$("lbl-orientation").textContent = t.lbl_orientation;
+	setSelectLabels("select-orientation", {
+		"follow-symmetry": t.ori_follow,
+		"keep-chirality": t.ori_chirality,
+		"keep-upright": t.ori_upright,
+	});
 	$("hd-motif-engine").textContent = t.hd_engine;
+	setSelectLabels("select-engine", {
+		typography: t.eng_typography,
+		tatting: t.eng_tatting,
+		guilloche: t.eng_guilloche,
+		emblem: t.eng_emblem,
+		"custom-path": t.eng_custom,
+	});
+	$("lbl-tatting-kind").textContent = t.lbl_tatting_kind;
+	$("lbl-picots").textContent = t.lbl_picots;
+	$("lbl-openness").textContent = t.lbl_openness;
+	setSelectLabels("select-tatting-kind", {
+		"tatting-ring": t.tk_ring,
+		"scallop-chain": t.tk_scallop,
+		"reseau-mesh": t.tk_reseau,
+		"eyelet-flower": t.tk_eyelet,
+	});
+	$("lbl-guilloche-kind").textContent = t.lbl_guilloche_kind;
+	$("lbl-lobes").textContent = t.lbl_lobes;
+	$("lbl-modulation").textContent = t.lbl_modulation;
+	$("lbl-harmonic").textContent = t.lbl_harmonic;
+	setSelectLabels("select-guilloche-kind", {
+		rhodonea: t.gk_rhodonea,
+		hypotrochoid: t.gk_hypotrochoid,
+		"wave-braid": t.gk_wave,
+	});
 	$("hd-thread-style").textContent = t.hd_thread;
 	$("lbl-style").textContent = t.lbl_style;
 	$("lbl-stroke-width").textContent = t.lbl_stroke_w;
@@ -455,14 +293,18 @@ function applyLanguage(lang, persist = false) {
 	$("note-unity-license").textContent = t.unity_license_note;
 	$("hd-vroid-export").textContent = t.hd_vroid_export;
 	$("lbl-vroid-preset").textContent = t.lbl_vroid_preset;
+	$("lbl-vroid-uv-preview").textContent = t.lbl_vroid_uv_preview;
 	$("lbl-vroid-repeats").textContent = t.lbl_vroid_repeats;
+	$("lbl-vroid-band-scale").textContent = t.lbl_vroid_band_scale;
 	$("lbl-vroid-y-offset").textContent = t.lbl_vroid_y_offset;
+	$("lbl-vroid-x-offset").textContent = t.lbl_vroid_x_offset;
 	$("btn-download-vroid").textContent = t.btn_vroid_dl;
 	$("note-vroid-license").textContent = t.vroid_license_note;
 	const vSel = $("select-vroid-preset");
 	if (vSel) {
 		const vMap = {
 			"socks-thigh": t.vp_socks_thigh,
+			"socks-knee": t.vp_socks_knee,
 			"socks-calf": t.vp_socks_calf,
 			"socks-ankle": t.vp_socks_ankle,
 			"innertop-collar": t.vp_innertop_collar,
@@ -655,16 +497,242 @@ function renderStageNow() {
 		noticeEl.hidden = true;
 	}
 
-	// Refresh active layer's miniature swatch during live scrub
+	// Refresh ONLY the active layer's miniature swatch during live scrub (avoids re-synthesizing all layers)
 	if (state.selectedLayerId != null) {
 		const swatchContainer = document.querySelector(`.layer-row[data-layer-id="${state.selectedLayerId}"] .layer-swatch`);
-		if (swatchContainer) {
-			const swatches = JSON.parse(state.engine.renderSwatchesJson(docJson));
-			if (swatches[String(state.selectedLayerId)]) {
-				swatchContainer.innerHTML = swatches[String(state.selectedLayerId)];
+		const selLayer = activeLayer(doc);
+		if (swatchContainer && selLayer) {
+			if (typeof state.engine.renderSingleSwatch === "function") {
+				swatchContainer.innerHTML = state.engine.renderSingleSwatch(JSON.stringify(selLayer));
+			} else {
+				const swatches = JSON.parse(state.engine.renderSwatchesJson(docJson));
+				if (swatches[String(state.selectedLayerId)]) {
+					swatchContainer.innerHTML = swatches[String(state.selectedLayerId)];
+				}
 			}
 		}
 	}
+
+	if (state.previewMode === "3d") {
+		schedulePreview3dTextureUpdate();
+	}
+	if (state.rightTab === "export") {
+		scheduleVroidUvPreviewUpdate();
+	}
+}
+
+async function getPreviewRasterCanvas(docJson, doc) {
+	const isRibbon = doc.topology === "ribbon" && doc.ribbon_mode === "seamless-tile";
+	const w = isRibbon ? 512 : 512;
+	const h = isRibbon ? 640 : 512;
+	const key = `${docJson}:${w}x${h}`;
+	if (cachedPreviewCanvas && cachedPreviewKey === key) {
+		return cachedPreviewCanvas;
+	}
+	const svgOpts = {
+		color_mode: "fixed-colors",
+		background_hex: null,
+		ribbon_three_periods: false,
+		pixel_size: [w, h],
+	};
+	const canvas = await rasterizeSvgToCanvas(svgOpts, w, h);
+	cachedPreviewCanvas = canvas;
+	cachedPreviewKey = key;
+	return canvas;
+}
+
+function scheduleVroidUvPreviewUpdate() {
+	if (uvPreviewTimer) window.clearTimeout(uvPreviewTimer);
+	uvPreviewTimer = window.setTimeout(async () => {
+		uvPreviewTimer = 0;
+		const uvCanvas = $("vroid-uv-canvas");
+		const metaEl = $("vroid-uv-meta");
+		if (!uvCanvas || !state.engine || !activeDoc()) return;
+		try {
+			const doc = activeDoc();
+			const srcCanvas = await getPreviewRasterCanvas(JSON.stringify(doc), doc);
+			const sctx = srcCanvas.getContext("2d");
+			const srcImg = sctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+			const opts = {
+				placement: state.vroidPlacement,
+				repeat_x: state.vroidRepeats,
+				y_offset_px: state.vroidYOffset,
+				x_offset_px: state.vroidXOffset,
+				band_scale: state.vroidBandScale,
+			};
+			const size = uvCanvas.width;
+			const res = LaceEngine.renderVroidUvPreview(
+				JSON.stringify(opts),
+				new Uint8Array(srcImg.data.buffer),
+				srcCanvas.width,
+				srcCanvas.height,
+				size,
+			);
+			const ctx = uvCanvas.getContext("2d");
+			ctx.putImageData(new ImageData(new Uint8ClampedArray(res.rgba), size, size), 0, 0);
+			if (metaEl) metaEl.textContent = res.summary;
+			res.free();
+		} catch {
+			if (metaEl) metaEl.textContent = "";
+		}
+	}, 90);
+}
+
+function resizePreview3dCanvas() {
+	const canvas = $("lace-3d-canvas");
+	if (!canvas || !preview3d) return;
+	const rect = canvas.getBoundingClientRect();
+	const dpr = Math.min(window.devicePixelRatio || 1, 2);
+	const nextW = Math.max(1, Math.round(rect.width * dpr));
+	const nextH = Math.max(1, Math.round(rect.height * dpr));
+	if (canvas.width !== nextW || canvas.height !== nextH) {
+		canvas.width = nextW;
+		canvas.height = nextH;
+	}
+	preview3d.resize(nextW, nextH);
+}
+
+function showPreview3dFallback(message, allowRetry = false) {
+	const fb = $("stage-3d-fallback");
+	if (!fb) return;
+	fb.textContent = "";
+	const msgSpan = document.createElement("span");
+	msgSpan.textContent = message;
+	fb.appendChild(msgSpan);
+	if (allowRetry) {
+		const retryBtn = document.createElement("button");
+		retryBtn.type = "button";
+		retryBtn.id = "btn-3d-retry";
+		retryBtn.className = "btn btn-compact";
+		retryBtn.textContent = I18N[state.lang].webgpu_retry;
+		retryBtn.addEventListener("click", () => {
+			fb.hidden = true;
+			void retryPreview3d();
+		});
+		fb.appendChild(retryBtn);
+	}
+	fb.hidden = false;
+}
+
+function handlePreview3dFault(reason) {
+	const old = preview3d;
+	preview3d = null;
+	preview3dInitPromise = null;
+	preview3dFailed = false;
+	if (old) {
+		try { old.free(); } catch {}
+	}
+	const detail = reason ? ` (${String(reason)})` : "";
+	showPreview3dFallback(`${I18N[state.lang].webgpu_lost}${detail}`, true);
+}
+
+let retryPreview3d = async () => {};
+
+function renderPreview3dFrame() {
+	if (!preview3d || state.previewMode !== "3d") return;
+	const fault = typeof preview3d.faultMessage === "function" ? preview3d.faultMessage() : null;
+	if (fault) {
+		handlePreview3dFault(fault);
+		return;
+	}
+	try {
+		preview3d.render();
+	} catch (err) {
+		handlePreview3dFault(err);
+	}
+}
+
+function defaultShapeForDoc(doc) {
+	return doc && doc.topology === "ribbon" && doc.ribbon_mode === "seamless-tile" ? "cylinder" : "plane";
+}
+
+function syncPreview3dShapeButtons() {
+	for (const b of document.querySelectorAll("#shape-3d-group > button")) {
+		b.setAttribute("aria-pressed", String(b.getAttribute("data-shape-3d") === state.preview3dShape));
+	}
+}
+
+function syncLightAngleDisplay(deg) {
+	const rounded = Math.round(Number(deg) || 0);
+	const rng = $("rng-3d-light");
+	const out = $("out-3d-light");
+	if (rng) {
+		rng.value = String(rounded);
+		rng.setAttribute("aria-valuetext", `${rounded}°`);
+	}
+	if (out) {
+		out.textContent = `${rounded}°`;
+	}
+}
+
+function syncMannequinControls() {
+	const pct = Math.round(Math.max(0, Math.min(1, Number(state.preview3dMannequinOpacity) || 0)) * 100);
+	const rng = $("rng-3d-mannequin");
+	const out = $("out-3d-mannequin");
+	if (rng) {
+		rng.value = String(pct);
+		rng.setAttribute("aria-valuetext", `${pct}%`);
+	}
+	if (out) {
+		out.textContent = `${pct}%`;
+	}
+	for (const b of document.querySelectorAll("#tone-3d-group > button")) {
+		b.setAttribute("aria-pressed", String(b.getAttribute("data-mannequin-tone") === state.preview3dMannequinTone));
+	}
+}
+
+function applyDefault3dShapeForDoc(doc) {
+	if (!doc || state.preview3dManualShapeTopology === doc.topology) return;
+	state.preview3dShape = defaultShapeForDoc(doc);
+	syncPreview3dShapeButtons();
+	if (preview3d) {
+		preview3d.setShape(state.preview3dShape);
+	}
+}
+
+async function getPreview3dRasterCanvas(docJson, doc) {
+	const w = 1024;
+	const h = 1024;
+	const key = `${docJson}:${w}x${h}`;
+	if (cachedPreview3dCanvas && cachedPreview3dKey === key) {
+		return cachedPreview3dCanvas;
+	}
+	const svgOpts = {
+		color_mode: "fixed-colors",
+		background_hex: null,
+		ribbon_three_periods: false,
+		pixel_size: [w, h],
+	};
+	const canvas = await rasterizeSvgToCanvas(svgOpts, w, h);
+	cachedPreview3dCanvas = canvas;
+	cachedPreview3dKey = key;
+	return canvas;
+}
+
+function schedulePreview3dTextureUpdate() {
+	if (!preview3d || state.previewMode !== "3d") return;
+	if (preview3dTimer) window.clearTimeout(preview3dTimer);
+	preview3dTimer = window.setTimeout(async () => {
+		preview3dTimer = 0;
+		if (!preview3d || !state.engine || !activeDoc()) return;
+		try {
+			const doc = activeDoc();
+			const isSeamless = doc.topology === "ribbon" && doc.ribbon_mode === "seamless-tile";
+			const srcCanvas = await getPreview3dRasterCanvas(JSON.stringify(doc), doc);
+			const sctx = srcCanvas.getContext("2d");
+			const srcImg = sctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+			preview3d.updateTexture(
+				new Uint8Array(srcImg.data.buffer),
+				srcCanvas.width,
+				srcCanvas.height,
+				isSeamless,
+				state.unityNormalStrength,
+			);
+			renderPreview3dFrame();
+		} catch {
+			// Ignore transient scrub raster failure
+		}
+	}, 110);
 }
 
 /* --- 5. Layer List & Keyboard / Drag Reorder --- */
@@ -1020,7 +1088,7 @@ function updateSeparationPillAndExportPreview() {
 		? t.unity_wrap_repeat(state.exportWidth, state.exportHeight)
 		: t.unity_wrap_clamp(state.exportWidth, state.exportHeight);
 
-	// Update VRoid Studio slot summary
+	// Update VRoid Studio slot summary + live UV schematic preview
 	const vp = state.vroidPlacement || "socks-thigh";
 	$("vroid-slot-summary").textContent = vp.startsWith("innertop-")
 		? t.vroid_slot_innertop
@@ -1028,6 +1096,9 @@ function updateSeparationPillAndExportPreview() {
 			? t.vroid_slot_innerbottom
 			: t.vroid_slot_socks;
 	$("row-vroid-repeats").hidden = vp === "innertop-chest-medallion";
+	if (state.rightTab === "export") {
+		scheduleVroidUvPreviewUpdate();
+	}
 }
 
 function populateSizePresetsForTopology(doc) {
@@ -1207,7 +1278,7 @@ async function downloadUnityPackage() {
 			include_normal_map: state.unityIncludeNormal,
 			normal_strength: state.unityNormalStrength,
 		};
-		const pkgBytes = LaceEngine.buildUnityPackage(JSON.stringify(doc), JSON.stringify(unityOpts), rgbaBytes, w, h);
+		const pkgBytes = await runPackageBuildInWorker("unity", JSON.stringify(doc), JSON.stringify(unityOpts), rgbaBytes, w, h);
 		const fileName = `Lace_${slug}.unitypackage`;
 		triggerDownload(new Blob([pkgBytes], { type: "application/gzip" }), fileName);
 
@@ -1259,8 +1330,10 @@ async function downloadVroidCustomItem() {
 			placement,
 			repeat_x: state.vroidRepeats,
 			y_offset_px: state.vroidYOffset,
+			x_offset_px: state.vroidXOffset,
+			band_scale: state.vroidBandScale,
 		};
-		const bytes = LaceEngine.buildVroidCustomItem(JSON.stringify(doc), JSON.stringify(vroidOpts), rgbaBytes, srcW, srcH);
+		const bytes = await runPackageBuildInWorker("vroid", JSON.stringify(doc), JSON.stringify(vroidOpts), rgbaBytes, srcW, srcH);
 		const fileName = `Lace_${slug}_${placement}.vroidcustomitem`;
 		triggerDownload(new Blob([bytes], { type: "application/octet-stream" }), fileName);
 
@@ -1448,6 +1521,7 @@ function wireEvents() {
 					}
 				});
 			});
+			applyDefault3dShapeForDoc(activeDoc());
 		});
 	}
 
@@ -1464,6 +1538,7 @@ function wireEvents() {
 		if (window.location.hash) {
 			window.history.pushState(null, "", window.location.pathname);
 		}
+		applyDefault3dShapeForDoc(nextDoc);
 		syncControlsFromDoc();
 		rebuildLayerList();
 		scheduleRender(true);
@@ -1605,12 +1680,239 @@ function wireEvents() {
 		for (const c of document.querySelectorAll(".backing-chip")) {
 			c.setAttribute("aria-pressed", String(c.dataset.backing === backingKey));
 		}
+		if (preview3d) {
+			const info = BACKING_INFO[backingKey];
+			preview3d.setBackingHex(info && info.hex ? info.hex : "#101829");
+			renderPreview3dFrame();
+		}
 		updateSeparationPillAndExportPreview();
 	};
 	for (const chip of document.querySelectorAll(".backing-chip")) {
 		chip.addEventListener("click", () => setPreviewBacking(chip.dataset.backing));
 	}
 	$("btn-restore-navy-backing").addEventListener("click", () => setPreviewBacking("navy"));
+
+	// 2D Design / 3D Try-On Mode Switcher (Pure Safe Rust wgpu 31 + WGSL WebGPU, zero WebGL fallback)
+	const ensurePreview3d = async () => {
+		if (preview3d) return preview3d;
+		if (preview3dFailed) return null;
+		const fb = $("stage-3d-fallback");
+		if (typeof navigator === "undefined" || !navigator.gpu) {
+			preview3dFailed = true;
+			showPreview3dFallback(I18N[state.lang].webgpu_unavailable, false);
+			return null;
+		}
+		if (!preview3dInitPromise) {
+			const canvas = $("lace-3d-canvas");
+			const rect = canvas.getBoundingClientRect();
+			const dpr = Math.min(window.devicePixelRatio || 1, 2);
+			canvas.width = Math.max(1, Math.round((rect.width || 600) * dpr));
+			canvas.height = Math.max(1, Math.round((rect.height || 360) * dpr));
+			preview3dInitPromise = LacePreview3d.create(canvas)
+				.then((renderer) => {
+					preview3d = renderer;
+					fb.hidden = true;
+					const info = BACKING_INFO[state.backing];
+					preview3d.setBackingHex(info && info.hex ? info.hex : "#101829");
+					preview3d.setShape(state.preview3dShape);
+					preview3d.setLightDeg(state.preview3dLightDeg);
+					preview3d.setMannequinOpacity(state.preview3dMannequinOpacity);
+					preview3d.setMannequinTone(state.preview3dMannequinTone);
+					const gpuDevice = canvas.getContext("webgpu")?.getConfiguration?.()?.device;
+					if (gpuDevice?.lost) {
+						gpuDevice.lost.then((lostInfo) => {
+							if (preview3d !== renderer) return;
+							if (lostInfo?.reason === "destroyed") return;
+							handlePreview3dFault(lostInfo?.message || lostInfo?.reason || "lost");
+						});
+					}
+					return renderer;
+				})
+				.catch((err) => {
+					preview3dFailed = true;
+					preview3dInitPromise = null;
+					showPreview3dFallback(`${I18N[state.lang].webgpu_unavailable} (${String(err)})`, true);
+					return null;
+				});
+		}
+		return preview3dInitPromise;
+	};
+	retryPreview3d = async () => {
+		preview3dFailed = false;
+		const r = await ensurePreview3d();
+		if (r) {
+			resizePreview3dCanvas();
+			schedulePreview3dTextureUpdate();
+		}
+	};
+	const setPreviewMode = async (mode) => {
+		state.previewMode = mode === "3d" ? "3d" : "2d";
+		const is3d = state.previewMode === "3d";
+		for (const btn of document.querySelectorAll("#stage-mode-group > button")) {
+			btn.setAttribute("aria-pressed", String(btn.dataset.stageMode === state.previewMode));
+		}
+		$("stage-canvas-wrap").hidden = is3d;
+		$("stage-3d-wrap").hidden = !is3d;
+		$("wrap-unit-guide").hidden = is3d;
+		if (is3d) {
+			applyDefault3dShapeForDoc(activeDoc());
+			const r = await ensurePreview3d();
+			if (r) {
+				resizePreview3dCanvas();
+				preview3d.setShape(state.preview3dShape);
+				preview3d.setLightDeg(state.preview3dLightDeg);
+				preview3d.setMannequinOpacity(state.preview3dMannequinOpacity);
+				preview3d.setMannequinTone(state.preview3dMannequinTone);
+				syncPreview3dShapeButtons();
+				syncLightAngleDisplay(state.preview3dLightDeg);
+				syncMannequinControls();
+				schedulePreview3dTextureUpdate();
+			}
+		}
+	};
+	for (const btn of document.querySelectorAll("#stage-mode-group > button")) {
+		btn.addEventListener("click", () => { void setPreviewMode(btn.dataset.stageMode); });
+	}
+	const c3d = $("lace-3d-canvas");
+	const updateDraggingClass = () => {
+		c3d.classList.toggle("is-dragging", active3dPointers.size > 0);
+	};
+	c3d.addEventListener("contextmenu", (ev) => {
+		ev.preventDefault();
+	});
+	c3d.addEventListener("auxclick", (ev) => {
+		if (ev.button === 1) ev.preventDefault();
+	});
+	c3d.addEventListener("pointerdown", (ev) => {
+		if (ev.button === 1 || ev.button === 2) ev.preventDefault();
+		if (ev.button === 1 && preview3d) {
+			const now = performance.now();
+			if (now - last3dMiddlePress <= 300) {
+				last3dMiddlePress = 0;
+				preview3d.resetPan();
+				renderPreview3dFrame();
+				return;
+			}
+			last3dMiddlePress = now;
+		}
+		active3dPointers.set(ev.pointerId, {
+			x: ev.clientX,
+			y: ev.clientY,
+			button: ev.button,
+			shiftKey: ev.shiftKey,
+		});
+		updateDraggingClass();
+		try { c3d.setPointerCapture(ev.pointerId); } catch {}
+	});
+	c3d.addEventListener("pointermove", (ev) => {
+		const prev = active3dPointers.get(ev.pointerId);
+		if (!prev || !preview3d) return;
+		if (active3dPointers.size === 1) {
+			const dx = ev.clientX - prev.x;
+			const dy = ev.clientY - prev.y;
+			prev.x = ev.clientX;
+			prev.y = ev.clientY;
+			if (prev.button === 1 || (prev.button === 0 && prev.shiftKey)) {
+				preview3d.panBy(dx, dy);
+			} else {
+				preview3d.dragBy(dx, dy);
+			}
+			renderPreview3dFrame();
+		} else if (active3dPointers.size === 2) {
+			const entries = [...active3dPointers.entries()];
+			const other = entries.find(([id]) => id !== ev.pointerId)?.[1];
+			if (!other) return;
+			const prevDist = Math.hypot(prev.x - other.x, prev.y - other.y);
+			const prevMidX = (prev.x + other.x) * 0.5;
+			const prevMidY = (prev.y + other.y) * 0.5;
+			prev.x = ev.clientX;
+			prev.y = ev.clientY;
+			const currDist = Math.hypot(prev.x - other.x, prev.y - other.y);
+			const currMidX = (prev.x + other.x) * 0.5;
+			const currMidY = (prev.y + other.y) * 0.5;
+			if (prevDist > 1 && currDist > 1) {
+				preview3d.zoomScale(prevDist / currDist);
+			}
+			preview3d.panBy(currMidX - prevMidX, currMidY - prevMidY);
+			renderPreview3dFrame();
+		}
+	});
+	const endDrag3d = (ev) => {
+		active3dPointers.delete(ev.pointerId);
+		updateDraggingClass();
+	};
+	c3d.addEventListener("pointerup", endDrag3d);
+	c3d.addEventListener("pointercancel", endDrag3d);
+	c3d.addEventListener("lostpointercapture", endDrag3d);
+	c3d.addEventListener("wheel", (ev) => {
+		ev.preventDefault();
+		if (!preview3d) return;
+		const mult = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
+		preview3d.zoomBy(ev.deltaY * mult);
+		renderPreview3dFrame();
+	}, { passive: false });
+	c3d.addEventListener("dblclick", () => {
+		state.preview3dLightDeg = 42;
+		syncLightAngleDisplay(42);
+		if (preview3d) {
+			preview3d.resetView();
+			renderPreview3dFrame();
+		}
+	});
+	for (const btn of document.querySelectorAll("#shape-3d-group > button")) {
+		btn.addEventListener("click", () => {
+			state.preview3dManualShapeTopology = activeDoc()?.topology || null;
+			state.preview3dShape = btn.getAttribute("data-shape-3d") || "cylinder";
+			syncPreview3dShapeButtons();
+			if (preview3d) {
+				resizePreview3dCanvas();
+				preview3d.setShape(state.preview3dShape);
+				renderPreview3dFrame();
+			}
+		});
+	}
+	$("rng-3d-light").addEventListener("input", (ev) => {
+		state.preview3dLightDeg = Number(ev.target.value) || 0;
+		syncLightAngleDisplay(state.preview3dLightDeg);
+		if (preview3d) {
+			preview3d.setLightDeg(state.preview3dLightDeg);
+			renderPreview3dFrame();
+		}
+	});
+	$("rng-3d-mannequin").addEventListener("input", (ev) => {
+		const pct = Math.max(0, Math.min(100, Math.round(Number(ev.target.value) || 0)));
+		state.preview3dMannequinOpacity = pct / 100;
+		syncMannequinControls();
+		if (preview3d) {
+			preview3d.setMannequinOpacity(state.preview3dMannequinOpacity);
+			renderPreview3dFrame();
+		}
+	});
+	for (const btn of document.querySelectorAll("#tone-3d-group > button")) {
+		btn.addEventListener("click", () => {
+			const tone = btn.getAttribute("data-mannequin-tone") === "skin" ? "skin" : "torso";
+			state.preview3dMannequinTone = tone;
+			syncMannequinControls();
+			if (preview3d) {
+				preview3d.setMannequinTone(tone);
+				renderPreview3dFrame();
+			}
+		});
+	}
+	$("btn-3d-reset").addEventListener("click", () => {
+		state.preview3dLightDeg = 42;
+		syncLightAngleDisplay(42);
+		if (preview3d) {
+			preview3d.resetView();
+			renderPreview3dFrame();
+		}
+	});
+	window.addEventListener("resize", () => {
+		if (preview3d && state.previewMode === "3d") {
+			resizePreview3dCanvas();
+			renderPreview3dFrame();
+		}
+	});
 
 	// Stage Guides & Fixed-Position Zoom
 	$("chk-unit-guide").addEventListener("change", (ev) => {
@@ -1933,13 +2235,16 @@ function wireEvents() {
 	$("btn-download-raster").addEventListener("click", downloadRasterImage);
 	$("select-unity-material").addEventListener("change", (ev) => {
 		state.unityMaterialPreset = ev.target.value;
+		saveExportPrefs();
 	});
 	$("select-unity-albedo").addEventListener("change", (ev) => {
 		state.unityAlbedoMode = ev.target.value;
+		saveExportPrefs();
 	});
 	$("chk-unity-normal").addEventListener("change", (ev) => {
 		state.unityIncludeNormal = ev.target.checked;
 		$("row-unity-normal-strength").hidden = !state.unityIncludeNormal;
+		saveExportPrefs();
 	});
 	for (const el of [$("rng-unity-normal-strength"), $("num-unity-normal-strength")]) {
 		el.addEventListener("input", () => {
@@ -1947,11 +2252,13 @@ function wireEvents() {
 			state.unityNormalStrength = val;
 			$("rng-unity-normal-strength").value = String(val);
 			$("num-unity-normal-strength").value = String(val);
+			saveExportPrefs();
 		});
 	}
 	$("btn-download-unity").addEventListener("click", downloadUnityPackage);
 	$("select-vroid-preset").addEventListener("change", (ev) => {
 		state.vroidPlacement = ev.target.value;
+		saveExportPrefs();
 		updateSeparationPillAndExportPreview();
 	});
 	for (const el of [$("rng-vroid-repeats"), $("num-vroid-repeats")]) {
@@ -1960,14 +2267,38 @@ function wireEvents() {
 			state.vroidRepeats = val;
 			$("rng-vroid-repeats").value = String(val);
 			$("num-vroid-repeats").value = String(val);
+			saveExportPrefs();
+			scheduleVroidUvPreviewUpdate();
+		});
+	}
+	for (const el of [$("rng-vroid-band-scale"), $("num-vroid-band-scale")]) {
+		el.addEventListener("input", () => {
+			const val = Math.max(0.4, Math.min(2.2, Math.round((Number(el.value) || 1.0) * 100) / 100));
+			state.vroidBandScale = val;
+			$("rng-vroid-band-scale").value = String(val);
+			$("num-vroid-band-scale").value = String(val);
+			saveExportPrefs();
+			scheduleVroidUvPreviewUpdate();
 		});
 	}
 	for (const el of [$("rng-vroid-y-offset"), $("num-vroid-y-offset")]) {
 		el.addEventListener("input", () => {
-			const val = Math.max(-120, Math.min(120, Math.round(Number(el.value) || 0)));
+			const val = Math.max(-240, Math.min(240, Math.round(Number(el.value) || 0)));
 			state.vroidYOffset = val;
 			$("rng-vroid-y-offset").value = String(val);
 			$("num-vroid-y-offset").value = String(val);
+			saveExportPrefs();
+			scheduleVroidUvPreviewUpdate();
+		});
+	}
+	for (const el of [$("rng-vroid-x-offset"), $("num-vroid-x-offset")]) {
+		el.addEventListener("input", () => {
+			const val = Math.max(-512, Math.min(512, Math.round(Number(el.value) || 0)));
+			state.vroidXOffset = val;
+			$("rng-vroid-x-offset").value = String(val);
+			$("num-vroid-x-offset").value = String(val);
+			saveExportPrefs();
+			scheduleVroidUvPreviewUpdate();
 		});
 	}
 	$("btn-download-vroid").addEventListener("click", downloadVroidCustomItem);
@@ -2047,10 +2378,29 @@ async function copyWithFeedback(btn, text) {
 	}
 }
 
+function syncExportControlsFromState() {
+	$("select-unity-material").value = state.unityMaterialPreset;
+	$("select-unity-albedo").value = state.unityAlbedoMode;
+	$("chk-unity-normal").checked = state.unityIncludeNormal;
+	$("row-unity-normal-strength").hidden = !state.unityIncludeNormal;
+	$("rng-unity-normal-strength").value = String(state.unityNormalStrength);
+	$("num-unity-normal-strength").value = String(state.unityNormalStrength);
+	$("select-vroid-preset").value = state.vroidPlacement;
+	$("rng-vroid-repeats").value = String(state.vroidRepeats);
+	$("num-vroid-repeats").value = String(state.vroidRepeats);
+	$("rng-vroid-band-scale").value = String(state.vroidBandScale);
+	$("num-vroid-band-scale").value = String(state.vroidBandScale);
+	$("rng-vroid-y-offset").value = String(state.vroidYOffset);
+	$("num-vroid-y-offset").value = String(state.vroidYOffset);
+	$("rng-vroid-x-offset").value = String(state.vroidXOffset);
+	$("num-vroid-x-offset").value = String(state.vroidXOffset);
+}
+
 async function boot() {
-	// 1. Restore local UI appearance & language preferences without overwriting unknown future keys
+	// 1. Restore local UI appearance, language & avatar export preferences without overwriting unknown future keys
 	const storedTheme = safeStorageGet(APPEARANCE_KEY);
 	applyAppearance(storedTheme, false);
+	loadExportPrefs();
 
 	const storedLang = safeStorageGet(LANG_KEY);
 	const navJa = (navigator.language || "").toLowerCase().startsWith("ja");
@@ -2089,6 +2439,7 @@ async function boot() {
 
 	$("workspace").dataset.mobileTab = state.mobileTab;
 	wireEvents();
+	syncExportControlsFromState();
 	applyLanguage(state.lang, false);
 	syncControlsFromDoc();
 	rebuildLayerList();

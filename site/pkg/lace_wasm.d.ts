@@ -99,6 +99,13 @@ export class LaceEngine {
      */
     renderExportSvg(doc_json: string, opts_json: string): string;
     /**
+     * Renders a miniature actual-shape swatch SVG for a single layer (fast path during live scrub).
+     *
+     * # Errors
+     * Returns a JS error if `layer_json` cannot be parsed.
+     */
+    renderSingleSwatch(layer_json: string): string;
+    /**
      * Renders the interactive stage (`artwork_inner_svg`, `overlay_inner_svg`, `view_box`, `missing_assets`).
      *
      * # Errors
@@ -112,6 +119,13 @@ export class LaceEngine {
      * Returns a JS error if `doc_json` cannot be parsed.
      */
     renderSwatchesJson(doc_json: string): string;
+    /**
+     * Renders a `preview_size × preview_size` RGBA `N00_Body_Skin` UV placement preview and coordinate summary in Rust.
+     *
+     * # Errors
+     * Returns a JS error if JSON parsing or preview compositing fails.
+     */
+    static renderVroidUvPreview(opts_json: string, src_rgba: Uint8Array | number[], src_w: number, src_h: number, preview_size: number): VroidUvPreview;
     /**
      * Resolves daily theme appearance via `lace-core` + `unuit::theme::Surface`.
      *
@@ -128,11 +142,70 @@ export class LaceEngine {
     static validateCustomPath(raw: string): string;
 }
 
+/**
+ * Pure-safe-Rust `wgpu 31` + WGSL WebGPU 3D try-on preview binding (no WebGL fallback).
+ */
+export class LacePreview3d {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Initializes WebGPU directly on an HTML `<canvas>` element.
+     *
+     * # Errors
+     * Returns a JS error if WebGPU is unavailable or adapter creation fails.
+     */
+    static create(canvas: HTMLCanvasElement): Promise<LacePreview3d>;
+    dragBy(dx: number, dy: number): void;
+    /**
+     * Returns the first device-lost or uncaptured WebGPU error message, if any.
+     */
+    faultMessage(): string | undefined;
+    panBy(dx: number, dy: number): void;
+    /**
+     * Renders a single WebGPU frame.
+     *
+     * # Errors
+     * Returns a JS error if surface rendering fails.
+     */
+    render(): void;
+    resetPan(): void;
+    resetView(): void;
+    resize(width: number, height: number): void;
+    setBackingHex(hex: string): void;
+    setLightDeg(deg: number): void;
+    setMannequinOpacity(opacity: number): void;
+    setMannequinTone(tone: string): void;
+    setShape(shape: string): void;
+    /**
+     * Uploads RGBA lace pixels and generates real 2D-EDT relief normal maps inside Rust/WASM.
+     *
+     * # Errors
+     * Returns a JS error if pixel buffer dimensions mismatch.
+     */
+    updateTexture(rgba: Uint8Array | number[], width: number, height: number, wrap_u_repeat: boolean, normal_strength: number): void;
+    zoomBy(delta_y: number): void;
+    zoomScale(factor: number): void;
+}
+
+/**
+ * Output of Rust-rendered `VRoid` Studio UV placement preview.
+ */
+export class VroidUvPreview {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    readonly rgba: Uint8Array;
+    readonly summary: string;
+}
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_laceengine_free: (a: number, b: number) => void;
+    readonly __wbg_lacepreview3d_free: (a: number, b: number) => void;
+    readonly __wbg_vroiduvpreview_free: (a: number, b: number) => void;
     readonly laceengine_borrowPresetJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly laceengine_buildUnityPackage: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly laceengine_buildVroidCustomItem: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
@@ -147,14 +220,44 @@ export interface InitOutput {
     readonly laceengine_randomizeDocJson: (a: number, b: number, c: number) => [number, number, number, number];
     readonly laceengine_registerFont: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly laceengine_renderExportSvg: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly laceengine_renderSingleSwatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly laceengine_renderStageJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly laceengine_renderSwatchesJson: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly laceengine_renderVroidUvPreview: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly laceengine_resolveAppearanceJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly laceengine_validateCustomPath: (a: number, b: number) => [number, number, number, number];
-    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly lacepreview3d_create: (a: any) => any;
+    readonly lacepreview3d_dragBy: (a: number, b: number, c: number) => void;
+    readonly lacepreview3d_faultMessage: (a: number) => [number, number];
+    readonly lacepreview3d_panBy: (a: number, b: number, c: number) => void;
+    readonly lacepreview3d_render: (a: number) => [number, number];
+    readonly lacepreview3d_resetPan: (a: number) => void;
+    readonly lacepreview3d_resetView: (a: number) => void;
+    readonly lacepreview3d_resize: (a: number, b: number, c: number) => void;
+    readonly lacepreview3d_setBackingHex: (a: number, b: number, c: number) => void;
+    readonly lacepreview3d_setLightDeg: (a: number, b: number) => void;
+    readonly lacepreview3d_setMannequinOpacity: (a: number, b: number) => void;
+    readonly lacepreview3d_setMannequinTone: (a: number, b: number, c: number) => void;
+    readonly lacepreview3d_setShape: (a: number, b: number, c: number) => void;
+    readonly lacepreview3d_updateTexture: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly lacepreview3d_zoomBy: (a: number, b: number) => void;
+    readonly lacepreview3d_zoomScale: (a: number, b: number) => void;
+    readonly vroiduvpreview_rgba: (a: number) => [number, number];
+    readonly vroiduvpreview_summary: (a: number) => [number, number];
+    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___js_sys_5426095c616394d1___Function_fn_wasm_bindgen_2adc78852254b23e___JsValue_____wasm_bindgen_2adc78852254b23e___sys__Undefined___js_sys_5426095c616394d1___Function_fn_wasm_bindgen_2adc78852254b23e___JsValue_____wasm_bindgen_2adc78852254b23e___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wasm_bindgen_2adc78852254b23e___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_2adc78852254b23e___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wasm_bindgen_2adc78852254b23e___sys__JsNullable_wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_6a51abefd5362b2___result__Result_____wasm_bindgen_2adc78852254b23e___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wasm_bindgen_2adc78852254b23e___sys__JsNullable_wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_6a51abefd5362b2___result__Result_____wasm_bindgen_2adc78852254b23e___JsError___true__44: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuDevice__GpuDevice__core_6a51abefd5362b2___result__Result_____wasm_bindgen_2adc78852254b23e___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__42: (a: number, b: number, c: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_destroy_closure: (a: number, b: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }

@@ -1,37 +1,56 @@
 {
-  "schema": 1,
-  "product": {
-    "name": "U.N. Lace Design Studio",
-    "id": "un-lace-design-studio",
-    "license_file": "LICENSE"
-  },
-  "licenses": {
-    "extra_allowed": [],
-    "exceptions": [],
-    "supplements": []
-  },
-  "audit": {
-    "exceptions": [],
-    "cargo": {
-      "enabled": true,
-      "lockfile": "Cargo.lock",
-      "offline": false,
-      "deny_warnings": ["unsound", "yanked"]
-    }
-  },
-  "notices": {
-    "output_markdown": "site/THIRD_PARTY_NOTICES.txt",
-    "manual_header_file": "docs/notices-header.md",
-    "cargo": {
-      "enabled": true,
-      "manifest_path": "Cargo.toml",
-      "lockfile": "Cargo.lock",
-      "package": "lace-wasm",
-      "target": "wasm32-unknown-unknown",
-      "include_build": false,
-      "include_proc_macro": true,
-      "workspace_license_fallback": true,
-      "offline": true
-    }
-  }
+    "schema":  1,
+    "product":  {
+                    "name":  "U.N. Lace Design Studio",
+                    "id":  "un-lace-design-studio",
+                    "license_file":  "LICENSE"
+                },
+    "licenses":  {
+                     "extra_allowed":  [
+
+                                       ],
+                     "exceptions":  [
+
+                                    ],
+                     "supplements":  [
+                                         {
+                                             "ecosystem":  "cargo",
+                                             "name":  "profiling",
+                                             "version":  "1.0.18",
+                                             "license":  "MIT OR Apache-2.0",
+                                             "integrity":  "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5",
+                                             "file":  "docs/supplements/profiling-1.0.18-LICENSE.txt",
+                                             "sha256":  "bcb2176618b211de21d7cc1297086d1972faeb6b7bcf0dda673a026507e34388"
+                                         }
+                                     ]
+                 },
+    "audit":  {
+                  "exceptions":  [
+
+                                 ],
+                  "cargo":  {
+                                "enabled":  true,
+                                "lockfile":  "Cargo.lock",
+                                "offline":  false,
+                                "deny_warnings":  [
+                                                      "unsound",
+                                                      "yanked"
+                                                  ]
+                            }
+              },
+    "notices":  {
+                    "output_markdown":  "site/THIRD_PARTY_NOTICES.txt",
+                    "manual_header_file":  "docs/notices-header.md",
+                    "cargo":  {
+                                  "enabled":  true,
+                                  "manifest_path":  "Cargo.toml",
+                                  "lockfile":  "Cargo.lock",
+                                  "package":  "lace-wasm",
+                                  "target":  "wasm32-unknown-unknown",
+                                  "include_build":  false,
+                                  "include_proc_macro":  true,
+                                  "workspace_license_fallback":  true,
+                                  "offline":  true
+                              }
+                }
 }

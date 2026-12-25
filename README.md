@@ -1,4 +1,4 @@
-# U.N. Lace Design Studio (`usagi/lace` 2.1.1)
+# U.N. Lace Design Studio (`usagi/lace` 2.2.0)
 
 [日本語版 README (README.ja.md)](./README.ja.md)
 
@@ -7,6 +7,7 @@
 Originally created in 2014 as `lace.js` (a character-based HTML5/SVG lace generator), version `2.0` rebuilt it into a multi-layer vector geometry studio that converts font glyphs (`ttf-parser`), tatting & bobbin needlework, mathematical guilloché curves, and rabbit/botanical emblems into **100% font-independent `<path>` Bézier outlines** across **Doily**, **Seamless Ribbon**, and **Frame** topologies. Version `2.1.0` adds direct client-side **`.unitypackage`** and **`.vroidcustomitem`** exports, `unuit 2.0.0` theme tokens, and the `unpm-build 2.0.0` release gate.
 
 - **Live Studio**: <https://usagi.github.io/lace/>
+- **User Manual**: [English Manual (docs/manual.en.md)](./docs/manual.en.md) · [日本語取扱説明書 (docs/manual.ja.md)](./docs/manual.ja.md)
 - **Website**: [USAGI.NETWORK](https://usagi.network/)
 
 <p align="center">
@@ -14,6 +15,14 @@ Originally created in 2014 as `lace.js` (a character-based HTML5/SVG lace genera
   <img src="./docs/images/showcase-ribbon.svg" alt="Rabbit & Moon Cuff Seamless Ribbon" width="36%">
   <img src="./docs/images/showcase-frame.svg" alt="Acanthus Bookplate Frame" width="28%">
 </p>
+
+## Studio Preview (2D Design → WebGPU 3D Try-On → VRoid / Unity)
+
+| 3D Try-On (Cylinder · Torso Form 55%) | 3D Try-On (Frill Hem · Inner Lining 75%) |
+|---|---|
+| ![Ribbon cylinder on translucent torso form](./docs/images/en-01-3d-cylinder-torso.webp) | ![Pleated frill hem with inner skirt lining](./docs/images/en-02-3d-frill.webp) |
+| **VRoid Studio UV Composite Preview** | **3D Try-On (Doily · Flat Cloth 55%)** |
+| ![VRoid N00_Body_Skin UV composite preview](./docs/images/en-03-vroid-uv.webp) | ![White doily on matte dark cloth backing](./docs/images/en-04-doily-plane.webp) |
 
 ## Highlights
 
@@ -34,7 +43,8 @@ Originally created in 2014 as `lace.js` (a character-based HTML5/SVG lace genera
   - **Layer Pinning (`📌`) & Partial Preset Borrowing**: Lock favorite layers while re-rolling or borrowing thread palettes / outer borders from presets.
   - **Web & 3D Texture Channels**: Fixed-color SVG, `currentColor` inline SVG, CSS `mask-image` silhouette (+ copyable HTML/CSS snippets), and `PNG` / `WebP` in full RGBA, white-thread alpha (`#FFFFFF` RGB + coverage $\alpha$ to prevent dark-fringe bleeding), or opaque grayscale cutout masks.
   - **Direct `.unitypackage` Export (Unity / VRChat)**: Pure-Rust `.tar.gz` bundle containing Albedo RGBA, rounded-thread Height map, seamless-aware Tangent-space Normal map, `mipMapsPreserveCoverage: 1`, content-hashed GUID/folder isolation, and Built-in Standard shader `.mat` presets (Built-in RP / VRChat; switch to lilToon or URP/Lit in Unity as needed).
-  - **Direct `.vroidcustomitem` Export (VRoid Studio)**: Pure-Rust protobuf + ZIP generator with 2048×2048 UV compositing for verified `Socks`, `InnerTop`, and `InnerBottom` presets plus a 256×256 thumbnail (verified on VRoid Studio 2.18.0).
+  - **Direct `.vroidcustomitem` Export (VRoid Studio)**: Pure-Rust protobuf + ZIP generator with live 2048×2048 UV placement preview, band thickness scaling, horizontal/vertical offsets, verified `Socks` (incl. `socks-knee`), `InnerTop`, and `InnerBottom` presets, and a 256×256 thumbnail (verified on VRoid Studio 2.18.0).
+  - **WebGPU 3D Try-On (`wgpu 31` + WGSL), Procedural Mannequin & Worker Export**: Pure-safe-Rust 3D preview (`crates/lace-preview3d`, shared with future native desktop; **WebGPU-only — no WebGL fallback**, while 2D design & all exports work everywhere). Features two-pass lace rendering, 1024×1024 `lace-core` 2D-EDT relief normal maps, studio embroidery shading, **USAGI.NETWORK 3D camera controls** (wheel zoom, orbit drag, middle-drag pan, pinch, double-click reset), `°` light-angle readout, validation scope + `device.lost` recovery, and a lightweight **procedural mannequin** (`+5.1 KiB` WASM, `0%–100%` opacity, Torso / Skin tones: tapered limb, underskirt lining, flat cloth backing). Includes Rust-rendered VRoid UV preview, modular ES UI (`site/js/`), single-layer scrub swatches, persisted export settings, and background Web Worker package generation.
   - **Design Tokens & Release Gate**: UI appearance tokens generated from `unuit 2.0.0` (`site/unuit-theme.css`) and supply-chain/notice gating powered by `unpm-build 2.0.0` (`lace-cli gate --check` / `next-version`).
   - **Pattern Print (`@media print`)**: Crisp pure-white paper + solid black ink 1-page pattern sheet.
 

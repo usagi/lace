@@ -39,12 +39,13 @@ jobs:
           cargo test --workspace --locked
       - name: Build WASM bundle into site/pkg
         run: |
-          wasm-pack build crates/lace-wasm --target web --release --out-dir ../../site/pkg
+          CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${HOME}=/build"$'\x1f'"--remap-path-prefix=${GITHUB_WORKSPACE}=/workspace" \
+            wasm-pack build crates/lace-wasm --target web --release --out-dir ../../site/pkg -- --locked
           rm -f site/pkg/.gitignore
           cp site/THIRD_PARTY_NOTICES.txt site/pkg/LICENSE
           if ! grep -q '@license MIT' site/pkg/lace_wasm.js; then
             tmp_js="$(mktemp)"
-            printf '/* @license MIT - U.N. Lace Design Studio 2.1.1 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */\n' > "$tmp_js"
+            printf '/* @license MIT - U.N. Lace Design Studio 2.2.0 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */\n' > "$tmp_js"
             cat site/pkg/lace_wasm.js >> "$tmp_js"
             mv "$tmp_js" site/pkg/lace_wasm.js
           fi

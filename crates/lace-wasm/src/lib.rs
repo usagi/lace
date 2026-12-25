@@ -1,11 +1,12 @@
-//! WebAssembly bindings for **U.N. Lace Design Studio** (`usagi/lace` `2.1.1`).
+//! WebAssembly bindings for **U.N. Lace Design Studio** (`usagi/lace` `2.2.0`).
 
 use std::collections::BTreeMap;
 
 use lace_core::{
-	BezierPath, ExportSvgOptions, FontRegistry, LaceDocument, RibbonMode, SvgColorMode, Topology, UnityMaterialPreset, UnityPackageOptions,
-	VroidCustomItemOptions, VroidPlacementPreset, build_unity_package, build_vroid_custom_item, build_web_snippet,
-	builtin_preset_summaries, preset_by_id, render_export_svg, render_layer_swatch_svg, render_stage, theme::resolve_daily_appearance,
+	BezierPath, ExportSvgOptions, FontRegistry, LaceDocument, LaceLayer, RibbonMode, SvgColorMode, Topology, UnityMaterialPreset,
+	UnityPackageOptions, VroidCustomItemOptions, VroidPlacementPreset, build_unity_package, build_vroid_custom_item, build_web_snippet,
+	builtin_preset_summaries, preset_by_id, render_export_svg, render_layer_swatch_svg, render_stage, render_vroid_uv_preview_rgba,
+	theme::resolve_daily_appearance,
 };
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
@@ -34,6 +35,10 @@ struct WasmVroidOptions {
 	repeat_x: u32,
 	#[serde(default)]
 	y_offset_px: i32,
+	#[serde(default)]
+	x_offset_px: i32,
+	#[serde(default = "default_band_scale")]
+	band_scale: f32,
 }
 
 const fn default_true() -> bool {
@@ -46,6 +51,32 @@ const fn default_normal_strength() -> f32 {
 
 const fn default_vroid_repeats() -> u32 {
 	6
+}
+
+const fn default_band_scale() -> f32 {
+	1.0
+}
+
+/// Output of Rust-rendered `VRoid` Studio UV placement preview.
+#[wasm_bindgen]
+pub struct VroidUvPreview {
+	rgba: Vec<u8>,
+	summary: String,
+}
+
+#[wasm_bindgen]
+impl VroidUvPreview {
+	#[wasm_bindgen(getter)]
+	#[must_use]
+	pub fn rgba(&self) -> Vec<u8> {
+		self.rgba.clone()
+	}
+
+	#[wasm_bindgen(getter)]
+	#[must_use]
+	pub fn summary(&self) -> String {
+		self.summary.clone()
+	}
 }
 
 /// Stateful WASM lace studio engine holding registered `.ttf` / `.otf` font buffers in memory.
@@ -130,6 +161,17 @@ impl LaceEngine {
 			map.insert(layer.id.to_string(), render_layer_swatch_svg(layer, &self.fonts));
 		}
 		serde_json::to_string(&map).map_err(|e| JsValue::from_str(&e.to_string()))
+	}
+
+	/// Renders a miniature actual-shape swatch SVG for a single layer (fast path during live scrub).
+	///
+	/// # Errors
+	/// Returns a JS error if `layer_json` cannot be parsed.
+	#[wasm_bindgen(js_name = renderSingleSwatch)]
+	pub fn render_single_swatch(&self, layer_json: &str) -> Result<String, JsValue> {
+		let mut layer: LaceLayer = serde_json::from_str(layer_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+		layer.clamp_valid();
+		Ok(render_layer_swatch_svg(&layer, &self.fonts))
 	}
 
 	/// Renders a standalone, self-contained `<svg>` directly from the committed `LaceDocument` model.
@@ -286,7 +328,151 @@ impl LaceEngine {
 			placement: req.placement,
 			repeat_x: req.repeat_x,
 			y_offset_px: req.y_offset_px,
+			x_offset_px: req.x_offset_px,
+			band_scale: req.band_scale,
 		};
 		build_vroid_custom_item(rgba, width, height, &opts).map_err(|e| JsValue::from_str(&e))
+	}
+
+	/// Renders a `preview_size × preview_size` RGBA `N00_Body_Skin` UV placement preview and coordinate summary in Rust.
+	///
+	/// # Errors
+	/// Returns a JS error if JSON parsing or preview compositing fails.
+	#[wasm_bindgen(js_name = renderVroidUvPreview)]
+	pub fn render_vroid_uv_preview_js(
+		opts_json: &str,
+		src_rgba: &[u8],
+		src_w: u32,
+		src_h: u32,
+		preview_size: u32,
+	) -> Result<VroidUvPreview, JsValue> {
+		let req: WasmVroidOptions = serde_json::from_str(opts_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+		let opts = VroidCustomItemOptions {
+			slug: req.slug.unwrap_or_else(|| "preview".to_string()),
+			display_name: req.display_name.unwrap_or_else(|| "preview".to_string()),
+			placement: req.placement,
+			repeat_x: req.repeat_x,
+			y_offset_px: req.y_offset_px,
+			x_offset_px: req.x_offset_px,
+			band_scale: req.band_scale,
+		};
+		let (rgba, summary) =
+			render_vroid_uv_preview_rgba(src_rgba, src_w, src_h, &opts, preview_size).map_err(|e| JsValue::from_str(&e))?;
+		Ok(VroidUvPreview { rgba, summary })
+	}
+}
+
+/// Pure-safe-Rust `wgpu 31` + WGSL WebGPU 3D try-on preview binding (no WebGL fallback).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub struct LacePreview3d {
+	inner: lace_preview3d::Preview3dRenderer,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl LacePreview3d {
+	/// Initializes WebGPU directly on an HTML `<canvas>` element.
+	///
+	/// # Errors
+	/// Returns a JS error if WebGPU is unavailable or adapter creation fails.
+	#[wasm_bindgen(js_name = create)]
+	pub async fn create(canvas: web_sys::HtmlCanvasElement) -> Result<LacePreview3d, JsValue> {
+		let inner = lace_preview3d::Preview3dRenderer::from_canvas(canvas)
+			.await
+			.map_err(|e| JsValue::from_str(&e))?;
+		Ok(Self { inner })
+	}
+
+	pub fn resize(&mut self, width: u32, height: u32) {
+		self.inner.resize(width, height);
+	}
+
+	#[wasm_bindgen(js_name = setShape)]
+	pub fn set_shape(&mut self, shape: &str) {
+		self.inner.set_shape(lace_preview3d::mesh::MeshShape::parse(shape));
+	}
+
+	#[wasm_bindgen(js_name = dragBy)]
+	pub fn drag_by(&mut self, dx: f32, dy: f32) {
+		self.inner.drag_by(dx, dy);
+	}
+
+	#[wasm_bindgen(js_name = zoomBy)]
+	pub fn zoom_by(&mut self, delta_y: f32) {
+		self.inner.zoom_by(delta_y);
+	}
+
+	#[wasm_bindgen(js_name = zoomScale)]
+	pub fn zoom_scale(&mut self, factor: f32) {
+		self.inner.zoom_scale(factor);
+	}
+
+	#[wasm_bindgen(js_name = panBy)]
+	pub fn pan_by(&mut self, dx: f32, dy: f32) {
+		self.inner.pan_by(dx, dy);
+	}
+
+	#[wasm_bindgen(js_name = resetPan)]
+	pub fn reset_pan(&mut self) {
+		self.inner.reset_pan();
+	}
+
+	#[wasm_bindgen(js_name = resetView)]
+	pub fn reset_view(&mut self) {
+		self.inner.reset_view();
+	}
+
+	#[wasm_bindgen(js_name = setLightDeg)]
+	pub fn set_light_deg(&mut self, deg: f32) {
+		self.inner.set_light_deg(deg);
+	}
+
+	#[wasm_bindgen(js_name = setMannequinOpacity)]
+	pub fn set_mannequin_opacity(&mut self, opacity: f32) {
+		self.inner.set_mannequin_opacity(opacity);
+	}
+
+	#[wasm_bindgen(js_name = setMannequinTone)]
+	pub fn set_mannequin_tone(&mut self, tone: &str) {
+		self.inner.set_mannequin_tone(lace_preview3d::mesh::MannequinTone::parse(tone));
+	}
+
+	#[wasm_bindgen(js_name = setBackingHex)]
+	pub fn set_backing_hex(&mut self, hex: &str) {
+		self.inner.set_backing_hex(hex);
+	}
+
+	/// Uploads RGBA lace pixels and generates real 2D-EDT relief normal maps inside Rust/WASM.
+	///
+	/// # Errors
+	/// Returns a JS error if pixel buffer dimensions mismatch.
+	#[wasm_bindgen(js_name = updateTexture)]
+	pub fn update_texture(
+		&mut self,
+		rgba: &[u8],
+		width: u32,
+		height: u32,
+		wrap_u_repeat: bool,
+		normal_strength: f32,
+	) -> Result<(), JsValue> {
+		self.inner
+			.update_texture(rgba, width, height, wrap_u_repeat, normal_strength)
+			.map_err(|e| JsValue::from_str(&e))
+	}
+
+	/// Returns the first device-lost or uncaptured WebGPU error message, if any.
+	#[wasm_bindgen(js_name = faultMessage)]
+	#[must_use]
+	pub fn fault_message(&self) -> Option<String> {
+		self.inner.fault_message()
+	}
+
+	/// Renders a single WebGPU frame.
+	///
+	/// # Errors
+	/// Returns a JS error if surface rendering fails.
+	pub fn render(&mut self) -> Result<(), JsValue> {
+		self.inner.render().map_err(|e| JsValue::from_str(&e))
 	}
 }

@@ -5,7 +5,7 @@
     "USAGI.NETWORK / Usagi Ito <the@usagi.network>"
   ],
   "description": "WebAssembly bindings for U.N. Lace Design Studio.",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "license": "MIT",
   "repository": {
     "type": "git",

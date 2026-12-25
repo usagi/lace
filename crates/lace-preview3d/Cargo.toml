@@ -1,0 +1,22 @@
+[package]
+name = "lace-preview3d"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-safe-Rust wgpu + WGSL 3D lace try-on preview shared by WebGPU and native desktop."
+
+[lints]
+workspace = true
+
+[dependencies]
+lace-core = { path = "../lace-core" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "webgpu", "wgsl"] }
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "dx12", "metal", "vulkan", "wgsl"] }

@@ -4,19 +4,19 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>U.N. Lace Design Studio — Generative Vector Lace Atelier</title>
-	<meta name="description" content="Pure-Rust + WebAssembly generative 2D Bézier lace design studio for typography, tatting, guilloché, and rabbit/botanical motifs across Doily, Ribbon, and Frame topologies.">
+	<meta name="description" content="Pure-Rust + WebAssembly &amp; WebGPU lace atelier: 2D Bézier design, 3D try-on with procedural mannequin, and direct VRoid .vroidcustomitem &amp; Unity .unitypackage export.">
 	<link rel="canonical" href="https://usagi.github.io/lace/">
 	<meta property="og:type" content="website">
 	<meta property="og:site_name" content="USAGI.NETWORK">
 	<meta property="og:url" content="https://usagi.github.io/lace/">
 	<meta property="og:title" content="U.N. Lace Design Studio">
-	<meta property="og:description" content="Generative 2D Bézier lace atelier in Rust + WebAssembly — Typography, Tatting, Guilloché &amp; Emblem lace across Doily, Seamless Ribbon &amp; Frame.">
+	<meta property="og:description" content="Pure-Rust + WebGPU browser lace studio — 2D Bézier design, 3D try-on with mannequin, and direct VRoid &amp; Unity export. MIT licensed.">
 	<meta property="og:image" content="https://usagi.github.io/lace/assets/ogp.png">
 	<meta property="og:image:width" content="1280">
 	<meta property="og:image:height" content="640">
 	<meta name="twitter:card" content="summary_large_image">
 	<meta name="twitter:title" content="U.N. Lace Design Studio">
-	<meta name="twitter:description" content="Generative 2D Bézier lace atelier in Rust + WebAssembly — Doily, Seamless Ribbon &amp; Frame.">
+	<meta name="twitter:description" content="Pure-Rust + WebGPU browser lace studio — 3D try-on, mannequin, VRoid &amp; Unity export. MIT.">
 	<meta name="twitter:image" content="https://usagi.github.io/lace/assets/ogp.png">
 	<link rel="stylesheet" href="./unuit-theme.css">
 	<link rel="stylesheet" href="./styles.css">
@@ -29,7 +29,7 @@
 				<span class="brand-emblem" aria-hidden="true">✻</span>
 				<div class="brand-titles">
 					<h1 class="brand-name">U.N. Lace Design Studio</h1>
-					<span class="brand-ver">2.1.1 · <a class="brand-origin-link" href="https://usagi.network/" target="_blank" rel="noopener">USAGI.NETWORK</a></span>
+					<span class="brand-ver">2.2.0 · <a class="brand-origin-link" href="https://usagi.network/" target="_blank" rel="noopener">USAGI.NETWORK</a></span>
 				</div>
 			</div>
 
@@ -125,7 +125,7 @@
 				<!-- Missing external asset banner -->
 				<div class="asset-notice" id="asset-notice" hidden role="status"></div>
 
-				<!-- Generous plain breathing stage -->
+				<!-- Generous plain breathing stage (2D design or pure-Rust wgpu WebGPU 3D try-on) -->
 				<div class="stage-viewport" id="stage-viewport" data-backing="navy">
 					<div class="stage-canvas-wrap" id="stage-canvas-wrap">
 						<svg id="lace-svg" xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" role="img" aria-label="Lace Artwork Preview">
@@ -133,12 +133,43 @@
 							<g id="svg-overlay-layer"></g>
 						</svg>
 					</div>
+					<div class="stage-3d-wrap" id="stage-3d-wrap" hidden>
+						<canvas id="lace-3d-canvas" aria-label="3D Lace Try-On Preview"></canvas>
+						<div class="stage-3d-fallback" id="stage-3d-fallback" hidden role="status"></div>
+						<div class="stage-3d-bar" id="stage-3d-bar">
+							<div class="segmented" role="group" aria-label="3D mesh shape" id="shape-3d-group">
+								<button type="button" data-shape-3d="cylinder" aria-pressed="true" id="btn-shape-cylinder">袖・太もも（円筒）</button>
+								<button type="button" data-shape-3d="frill" aria-pressed="false" id="btn-shape-frill">フリル裾（スカート）</button>
+								<button type="button" data-shape-3d="plane" aria-pressed="false" id="btn-shape-plane">平布・額縁</button>
+							</div>
+							<label class="stage-3d-light">
+								<span id="lbl-3d-light">光源角度</span>
+								<input type="range" class="range-input" id="rng-3d-light" min="-180" max="180" step="1" value="42" aria-valuetext="42°">
+								<output class="stage-3d-light-val" id="out-3d-light" for="rng-3d-light">42°</output>
+							</label>
+							<label class="stage-3d-light">
+								<span id="lbl-3d-mannequin">マネキン</span>
+								<input type="range" class="range-input" id="rng-3d-mannequin" min="0" max="100" step="5" value="55" aria-valuetext="55%">
+								<output class="stage-3d-light-val" id="out-3d-mannequin" for="rng-3d-mannequin">55%</output>
+							</label>
+							<div class="segmented" role="group" aria-label="Mannequin tone" id="tone-3d-group">
+								<button type="button" data-mannequin-tone="torso" aria-pressed="true" id="btn-tone-torso">トルソー</button>
+								<button type="button" data-mannequin-tone="skin" aria-pressed="false" id="btn-tone-skin">素肌</button>
+							</div>
+							<button type="button" class="btn btn-compact" id="btn-3d-reset">視点リセット</button>
+							<span class="stage-3d-hint" id="lbl-3d-hint">WebGPU (Rust/wgpu + WGSL) · ドラッグ回転 · ホイール拡縮 · 中ドラッグ移動 · ダブルクリックで戻す</span>
+						</div>
+					</div>
 				</div>
 
 				<!-- Stage Bottom Instrument Strip -->
 				<div class="stage-footer">
 					<div class="stage-toggles">
-						<label class="toggle-label">
+						<div class="segmented stage-mode-toggle" role="group" aria-label="Stage preview mode" id="stage-mode-group">
+							<button type="button" data-stage-mode="2d" aria-pressed="true" id="btn-mode-2d">2D 設計</button>
+							<button type="button" data-stage-mode="3d" aria-pressed="false" id="btn-mode-3d">3D 試着</button>
+						</div>
+						<label class="toggle-label" id="wrap-unit-guide">
 							<input type="checkbox" class="switch-input" id="chk-unit-guide" checked>
 							<span id="lbl-unit-guide">基準1単位ガイド</span>
 						</label>
@@ -635,6 +666,7 @@
 							<label class="field-label" for="select-vroid-preset" id="lbl-vroid-preset">配置する衣装部位・位置</label>
 							<select id="select-vroid-preset" class="field">
 								<option value="socks-thigh">レッグウェア：太もも帯（ニーハイ縁）</option>
+								<option value="socks-knee">レッグウェア：ひざ上帯</option>
 								<option value="socks-calf">レッグウェア：ふくらはぎ帯</option>
 								<option value="socks-ankle">レッグウェア：足首帯</option>
 								<option value="innertop-collar">上半身インナー：襟元・デコルテ帯</option>
@@ -643,6 +675,11 @@
 								<option value="innerbottom-waist">下半身インナー：ウエスト帯</option>
 							</select>
 						</div>
+						<div class="vroid-uv-preview-wrap">
+							<span class="field-label" id="lbl-vroid-uv-preview">UV 合成ライブプレビュー（N00_Body_Skin 2048×2048 概略）</span>
+							<canvas id="vroid-uv-canvas" width="448" height="448" aria-label="VRoid N00 UV Placement Preview"></canvas>
+							<span class="vroid-uv-meta" id="vroid-uv-meta"></span>
+						</div>
 						<div class="param-row" id="row-vroid-repeats">
 							<label class="field-label" for="num-vroid-repeats" id="lbl-vroid-repeats">横方向の繰り返し数</label>
 							<div class="paired-numeric">
@@ -650,11 +687,25 @@
 								<input type="number" class="field num-input" id="num-vroid-repeats" min="2" max="12" step="1" value="6">
 							</div>
 						</div>
+						<div class="param-row" id="row-vroid-band-scale">
+							<label class="field-label" for="num-vroid-band-scale" id="lbl-vroid-band-scale">帯の太さ（スケール）</label>
+							<div class="paired-numeric">
+								<input type="range" class="range-input" id="rng-vroid-band-scale" min="0.4" max="2.2" step="0.05" value="1.0">
+								<input type="number" class="field num-input" id="num-vroid-band-scale" min="0.4" max="2.2" step="0.05" value="1.0">
+							</div>
+						</div>
 						<div class="param-row" id="row-vroid-y-offset">
 							<label class="field-label" for="num-vroid-y-offset" id="lbl-vroid-y-offset">上下位置の微調整 (px)</label>
 							<div class="paired-numeric">
-								<input type="range" class="range-input" id="rng-vroid-y-offset" min="-120" max="120" step="4" value="0">
-								<input type="number" class="field num-input" id="num-vroid-y-offset" min="-120" max="120" step="4" value="0">
+								<input type="range" class="range-input" id="rng-vroid-y-offset" min="-240" max="240" step="4" value="0">
+								<input type="number" class="field num-input" id="num-vroid-y-offset" min="-240" max="240" step="4" value="0">
+							</div>
+						</div>
+						<div class="param-row" id="row-vroid-x-offset">
+							<label class="field-label" for="num-vroid-x-offset" id="lbl-vroid-x-offset">左右オフセット (px)</label>
+							<div class="paired-numeric">
+								<input type="range" class="range-input" id="rng-vroid-x-offset" min="-512" max="512" step="8" value="0">
+								<input type="number" class="field num-input" id="num-vroid-x-offset" min="-512" max="512" step="8" value="0">
 							</div>
 						</div>
 						<div class="action-row">
@@ -702,7 +753,7 @@
 
 		<!-- Desktop Quiet Legal Footer (hidden in @media print) -->
 		<footer class="app-footer">
-			<span>U.N. Lace Design Studio 2.1.1 — MIT License · <a href="https://usagi.network/" target="_blank" rel="noopener">USAGI.NETWORK</a></span>
+			<span>U.N. Lace Design Studio 2.2.0 — MIT License · <a href="https://usagi.network/" target="_blank" rel="noopener">USAGI.NETWORK</a></span>
 			<nav class="footer-links" aria-label="Legal and Source">
 				<a href="https://usagi.network/" target="_blank" rel="noopener">USAGI.NETWORK</a>
 				<a href="./licenses.html">Licenses &amp; Bundled Fonts</a>

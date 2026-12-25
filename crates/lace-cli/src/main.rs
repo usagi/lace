@@ -295,10 +295,55 @@ fn verify_all(repo_root: &Path) -> Result<(), Box<dyn std::error::Error>> {
 		},
 	)?;
 
+	let wasm_path = repo_root.join("site/pkg/lace_wasm_bg.wasm");
+	let wasm_status = if wasm_path.is_file() {
+		let wasm_bytes = fs::read(&wasm_path)?;
+		verify_no_local_paths(&wasm_bytes, repo_root)?;
+		", site/pkg/lace_wasm_bg.wasm (no local paths)"
+	} else {
+		""
+	};
+
 	println!(
-		"Verified {} presets, site/unuit-theme.css, site/LICENSE, site/pkg/LICENSE, site/licenses.html, and unpm-build notices ({} crates).",
+		"Verified {} presets, site/unuit-theme.css, site/LICENSE, site/pkg/LICENSE, site/licenses.html, unpm-build notices ({} crates){wasm_status}.",
 		builtin_preset_summaries().len(),
 		summary.package_count
 	);
+	Ok(())
+}
+
+fn verify_no_local_paths(bytes: &[u8], repo_root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+	let mut raw_candidates = Vec::new();
+	for key in ["USERPROFILE", "HOME"] {
+		if let Ok(val) = env::var(key) {
+			raw_candidates.push(val);
+		}
+	}
+	raw_candidates.push(repo_root.to_string_lossy().into_owned());
+	if let Ok(canon) = repo_root.canonicalize() {
+		let s = canon.to_string_lossy().into_owned();
+		let stripped = s.strip_prefix(r"\\?\").unwrap_or(&s).to_owned();
+		raw_candidates.push(stripped);
+	}
+
+	let mut needles: Vec<String> = Vec::new();
+	for raw in raw_candidates {
+		let trimmed = raw.trim().trim_end_matches(['\\', '/']);
+		if trimmed.len() < 4 {
+			continue;
+		}
+		for variant in [trimmed.to_owned(), trimmed.replace('\\', "/")] {
+			if variant.len() >= 4 && !needles.contains(&variant) {
+				needles.push(variant);
+			}
+		}
+	}
+
+	for needle in &needles {
+		let b = needle.as_bytes();
+		if bytes.windows(b.len()).any(|w| w == b) {
+			return Err(format!("Local path '{needle}' leaked into site/pkg/lace_wasm_bg.wasm (build with --remap-path-prefix).").into());
+		}
+	}
 	Ok(())
 }

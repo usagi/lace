@@ -31,6 +31,7 @@ pub enum VroidClothingSlot {
 pub enum VroidPlacementPreset {
 	#[default]
 	SocksThigh,
+	SocksKnee,
 	SocksCalf,
 	SocksAnkle,
 	#[serde(rename = "innertop-collar")]
@@ -48,7 +49,7 @@ impl VroidPlacementPreset {
 	#[must_use]
 	pub const fn slot(self) -> VroidClothingSlot {
 		match self {
-			Self::SocksThigh | Self::SocksCalf | Self::SocksAnkle => VroidClothingSlot::Socks,
+			Self::SocksThigh | Self::SocksKnee | Self::SocksCalf | Self::SocksAnkle => VroidClothingSlot::Socks,
 			Self::InnerTopCollar | Self::InnerTopWaist | Self::InnerTopChestMedallion => VroidClothingSlot::InnerTop,
 			Self::InnerBottomWaist => VroidClothingSlot::InnerBottom,
 		}
@@ -65,6 +66,7 @@ impl VroidPlacementPreset {
 	pub const fn default_band(self) -> (u32, u32, u32, u32) {
 		match self {
 			Self::SocksThigh => (0, 1220, 2048, 200),
+			Self::SocksKnee => (0, 1410, 2048, 180),
 			Self::SocksCalf => (0, 1560, 2048, 200),
 			Self::SocksAnkle => (0, 1800, 2048, 150),
 			Self::InnerTopCollar => (0, 220, 2048, 200),
@@ -76,7 +78,7 @@ impl VroidPlacementPreset {
 }
 
 /// Options controlling `.vroidcustomitem` generation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct VroidCustomItemOptions {
 	pub slug: String,
 	pub display_name: String,
@@ -86,10 +88,18 @@ pub struct VroidCustomItemOptions {
 	pub repeat_x: u32,
 	#[serde(default)]
 	pub y_offset_px: i32,
+	#[serde(default)]
+	pub x_offset_px: i32,
+	#[serde(default = "default_band_scale")]
+	pub band_scale: f32,
 }
 
 const fn default_repeat_x() -> u32 {
 	6
+}
+
+const fn default_band_scale() -> f32 {
+	1.0
 }
 
 #[derive(Clone, Copy)]
@@ -622,15 +632,19 @@ fn blend_over(dst: &mut [u8], src: [u8; 4]) {
 	dst[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
 }
 
-/// Composites source lace RGBA onto a transparent 2048×2048 `N00_Body_Skin` UV canvas.
+/// Composites source lace RGBA onto a transparent 2048×2048 `N00_Body_Skin` UV canvas
+/// with optional horizontal offset (`x_offset_px`) and centered band thickness scaling (`band_scale`).
+#[allow(clippy::too_many_arguments)]
 #[must_use]
-pub fn composite_vroid_canvas(
+pub fn composite_vroid_canvas_ex(
 	src_rgba: &[u8],
 	src_w: u32,
 	src_h: u32,
 	placement: VroidPlacementPreset,
 	repeat_x: u32,
 	y_offset_px: i32,
+	x_offset_px: i32,
+	band_scale: f32,
 ) -> Vec<u8> {
 	let canvas_len = VROID_CANVAS_SIZE as usize;
 	let mut dst = vec![0u8; canvas_len * canvas_len * 4];
@@ -638,21 +652,30 @@ pub fn composite_vroid_canvas(
 	let sw = src_w as usize;
 	let sh = src_h as usize;
 
-	let clamped_offset = y_offset_px.clamp(-160, 160);
-	let y_origin = band_top.cast_signed() + clamped_offset;
+	let scale_factor = if band_scale.is_finite() { band_scale.clamp(0.4, 2.2) } else { 1.0 };
+	let clamped_y = y_offset_px.clamp(-240, 240);
+	let clamped_x = x_offset_px.clamp(-512, 512);
 	let canvas_i32 = VROID_CANVAS_SIZE.cast_signed();
+
+	let scaled_h = ((band_h as f32 * scale_factor).round() as i32).clamp(24, canvas_i32);
+	let y_center = band_top.cast_signed() + (band_h.cast_signed() / 2) + clamped_y;
+	let y_origin = y_center - (scaled_h / 2);
 	let y_start = y_origin.clamp(0, canvas_i32 - 1) as usize;
-	let y_end = (y_origin + band_h.cast_signed()).clamp(0, canvas_i32) as usize;
-	let x_start = band_left as usize;
-	let x_end = (band_left + band_w).min(VROID_CANVAS_SIZE) as usize;
-	let dst_h = band_h.max(1) as f32;
-	let dst_w = band_w.max(1) as f32;
+	let y_end = (y_origin + scaled_h).clamp(0, canvas_i32) as usize;
+	let dst_h = scaled_h.max(1) as f32;
 
 	if placement.is_medallion() {
+		let scaled_w = ((band_w as f32 * scale_factor).round() as i32).clamp(24, canvas_i32);
+		let x_center = band_left.cast_signed() + (band_w.cast_signed() / 2) + clamped_x;
+		let x_origin = x_center - (scaled_w / 2);
+		let x_start = x_origin.clamp(0, canvas_i32 - 1) as usize;
+		let x_end = (x_origin + scaled_w).clamp(0, canvas_i32) as usize;
+		let dst_w = scaled_w.max(1) as f32;
+
 		let scale = (dst_w / src_w as f32).min(dst_h / src_h as f32);
 		let fit_w = src_w as f32 * scale;
 		let fit_h = src_h as f32 * scale;
-		let ox = band_left as f32 + (dst_w - fit_w) * 0.5;
+		let ox = x_origin as f32 + (dst_w - fit_w) * 0.5;
 		let oy = y_origin as f32 + (dst_h - fit_h) * 0.5;
 
 		for dy in y_start..y_end {
@@ -673,12 +696,16 @@ pub fn composite_vroid_canvas(
 			}
 		}
 	} else {
+		let x_start = band_left as usize;
+		let x_end = (band_left + band_w).min(VROID_CANVAS_SIZE) as usize;
+		let dst_w = band_w.max(1) as f32;
 		let reps = repeat_x.clamp(1, 16) as f32;
+		let x_shift = clamped_x as f32;
 		for dy in y_start..y_end {
 			let local_y = dy as f32 + 0.5 - y_origin as f32;
 			let v = (local_y / dst_h) * src_h as f32 - 0.5;
 			for dx in x_start..x_end {
-				let local_x = (dx - x_start) as f32 + 0.5;
+				let local_x = (dx - x_start) as f32 + 0.5 - x_shift;
 				let u = (local_x / dst_w) * reps * src_w as f32 - 0.5;
 				let px = sample_bilinear(src_rgba, sw, sh, u, v, true);
 				if px[3] > 0 {
@@ -690,6 +717,218 @@ pub fn composite_vroid_canvas(
 	}
 
 	dst
+}
+
+/// Composites a compact RGBA preview (`preview_size × preview_size`) of the 2048×2048
+/// `N00_Body_Skin` UV layout with grid, garment zone guides, live lace artwork, and gold border.
+///
+/// Returns `(rgba_bytes, summary_text)` using the exact same placement math as
+/// [`composite_vroid_canvas_ex`] so JavaScript performs zero UV math.
+///
+/// # Errors
+/// Returns an error if dimensions overflow or `src_rgba` length mismatches `src_w * src_h * 4`.
+pub fn render_vroid_uv_preview_rgba(
+	src_rgba: &[u8],
+	src_w: u32,
+	src_h: u32,
+	opts: &VroidCustomItemOptions,
+	preview_size: u32,
+) -> Result<(Vec<u8>, String), String> {
+	let expected = (src_w as usize)
+		.checked_mul(src_h as usize)
+		.and_then(|n| n.checked_mul(4))
+		.ok_or("Source texture dimensions overflow.")?;
+	if src_rgba.len() != expected || src_w == 0 || src_h == 0 {
+		return Err(format!("Expected {expected} RGBA bytes, got {}.", src_rgba.len()));
+	}
+
+	let size = preview_size.clamp(128, 512) as usize;
+	let mut dst = vec![0u8; size * size * 4];
+	for px in dst.as_chunks_mut::<4>().0 {
+		*px = THUMB_BG;
+	}
+
+	let scale_k = (size as f32) / (VROID_CANVAS_SIZE as f32);
+
+	// Faint 8x8 UV grid
+	for i in 1..8 {
+		let pos = (size * i) / 8;
+		for p in 0..size {
+			blend_over(&mut dst[(p * size + pos) * 4..(p * size + pos) * 4 + 4], [184, 204, 240, 26]);
+			blend_over(&mut dst[(pos * size + p) * 4..(pos * size + p) * 4 + 4], [184, 204, 240, 26]);
+		}
+	}
+
+	// Reference N00 garment UV zone bands
+	for (y0, y1) in [
+		(220u32, 420u32),
+		(620, 820),
+		(990, 1230),
+		(1220, 1420),
+		(1410, 1590),
+		(1560, 1760),
+		(1800, 1950),
+	] {
+		let py0 = ((y0 as f32 * scale_k).floor() as usize).min(size);
+		let py1 = ((y1 as f32 * scale_k).ceil() as usize).min(size);
+		for y in py0..py1 {
+			for x in 0..size {
+				blend_over(&mut dst[(y * size + x) * 4..(y * size + x) * 4 + 4], [255, 255, 255, 9]);
+			}
+		}
+	}
+
+	// Chest medallion guide box (794, 280, 460, 460)
+	draw_rect_outline(
+		&mut dst,
+		size,
+		(794.0 * scale_k).round() as i32,
+		(280.0 * scale_k).round() as i32,
+		(460.0 * scale_k).round() as i32,
+		(460.0 * scale_k).round() as i32,
+		[184, 204, 240, 60],
+		false,
+	);
+
+	// Exact placement rect matching composite_vroid_canvas_ex
+	let (band_left, band_top, band_w, band_h) = opts.placement.default_band();
+	let scale_factor = if opts.band_scale.is_finite() {
+		opts.band_scale.clamp(0.4, 2.2)
+	} else {
+		1.0
+	};
+	let clamped_y = opts.y_offset_px.clamp(-240, 240);
+	let clamped_x = opts.x_offset_px.clamp(-512, 512);
+	let canvas_i32 = VROID_CANVAS_SIZE.cast_signed();
+	let scaled_h = ((band_h as f32 * scale_factor).round() as i32).clamp(24, canvas_i32);
+	let y_center = band_top.cast_signed() + (band_h.cast_signed() / 2) + clamped_y;
+	let y_origin = y_center - (scaled_h / 2);
+
+	let (rect_x, rect_w) = if opts.placement.is_medallion() {
+		let scaled_w = ((band_w as f32 * scale_factor).round() as i32).clamp(24, canvas_i32);
+		let x_center = band_left.cast_signed() + (band_w.cast_signed() / 2) + clamped_x;
+		(x_center - (scaled_w / 2), scaled_w)
+	} else {
+		(band_left.cast_signed(), band_w.cast_signed())
+	};
+
+	let size_i32 = i32::try_from(size).unwrap_or(512);
+	let dx0 = ((rect_x as f32 * scale_k).round() as i32).max(0) as usize;
+	let dx1 = (((rect_x + rect_w) as f32 * scale_k).round() as i32).clamp(0, size_i32) as usize;
+	let dy0 = ((y_origin as f32 * scale_k).round() as i32).max(0) as usize;
+	let dy1 = (((y_origin + scaled_h) as f32 * scale_k).round() as i32).clamp(0, size_i32) as usize;
+	let sw = src_w as usize;
+	let sh = src_h as usize;
+
+	if opts.placement.is_medallion() {
+		let dw = (rect_w as f32) * scale_k;
+		let dh = (scaled_h as f32) * scale_k;
+		let fit = (dw / src_w as f32).min(dh / src_h as f32);
+		let fit_w = src_w as f32 * fit;
+		let fit_h = src_h as f32 * fit;
+		let ox = (rect_x as f32) * scale_k + (dw - fit_w) * 0.5;
+		let oy = (y_origin as f32) * scale_k + (dh - fit_h) * 0.5;
+		for py in dy0..dy1 {
+			let v = (py as f32 + 0.5 - oy) / fit_h * src_h as f32 - 0.5;
+			if v < -0.5 || v > src_h as f32 - 0.5 {
+				continue;
+			}
+			for px in dx0..dx1 {
+				let u = (px as f32 + 0.5 - ox) / fit_w * src_w as f32 - 0.5;
+				if u < -0.5 || u > src_w as f32 - 0.5 {
+					continue;
+				}
+				let sample = sample_bilinear(src_rgba, sw, sh, u, v, false);
+				if sample[3] > 0 {
+					let off = (py * size + px) * 4;
+					blend_over(&mut dst[off..off + 4], sample);
+				}
+			}
+		}
+	} else {
+		let reps = opts.repeat_x.clamp(1, 16) as f32;
+		let dst_h = (scaled_h.max(1) as f32) * scale_k;
+		let dst_w = (rect_w.max(1) as f32) * scale_k;
+		let y_orig_px = (y_origin as f32) * scale_k;
+		let x_shift_px = (clamped_x as f32) * scale_k;
+		for py in dy0..dy1 {
+			let v = ((py as f32 + 0.5 - y_orig_px) / dst_h) * src_h as f32 - 0.5;
+			for px in dx0..dx1 {
+				let local_x = (px as f32 + 0.5) - x_shift_px;
+				let u = (local_x / dst_w) * reps * src_w as f32 - 0.5;
+				let sample = sample_bilinear(src_rgba, sw, sh, u, v, true);
+				if sample[3] > 0 {
+					let off = (py * size + px) * 4;
+					blend_over(&mut dst[off..off + 4], sample);
+				}
+			}
+		}
+	}
+
+	// Gold dashed highlight frame
+	draw_rect_outline(
+		&mut dst,
+		size,
+		(rect_x as f32 * scale_k).round() as i32,
+		(y_origin as f32 * scale_k).round() as i32,
+		(rect_w as f32 * scale_k).round() as i32,
+		(scaled_h as f32 * scale_k).round() as i32,
+		[0xe6, 0xc2, 0x6b, 0xff],
+		true,
+	);
+
+	let y_start = y_origin.clamp(0, canvas_i32);
+	let y_end = (y_origin + scaled_h).clamp(0, canvas_i32);
+	let summary = if opts.placement.is_medallion() {
+		format!("x:{rect_x}..{} · y:{y_start}..{y_end} ({rect_w}×{scaled_h} px)", rect_x + rect_w)
+	} else {
+		let sign = if clamped_x >= 0 { "+" } else { "" };
+		format!("y:{y_start}..{y_end} (h:{scaled_h} px) · shift:{sign}{clamped_x} px")
+	};
+	Ok((dst, summary))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_rect_outline(dst: &mut [u8], size: usize, x0: i32, y0: i32, w: i32, h: i32, color: [u8; 4], dashed: bool) {
+	let x1 = x0 + w.max(1) - 1;
+	let y1 = y0 + h.max(1) - 1;
+	let size_i = i32::try_from(size).unwrap_or(512);
+	let plot = |buf: &mut [u8], x: i32, y: i32, step: i32| {
+		if dashed && (step / 6) % 2 != 0 {
+			return;
+		}
+		if x >= 0 && y >= 0 && x < size_i && y < size_i {
+			let off = (y as usize * size + x as usize) * 4;
+			blend_over(&mut buf[off..off + 4], color);
+		}
+	};
+	for (i, x) in (x0..=x1).enumerate() {
+		let s = i32::try_from(i).unwrap_or(0);
+		plot(dst, x, y0, s);
+		plot(dst, x, y0 + 1, s);
+		plot(dst, x, y1, s);
+		plot(dst, x, y1 - 1, s);
+	}
+	for (i, y) in (y0..=y1).enumerate() {
+		let s = i32::try_from(i).unwrap_or(0);
+		plot(dst, x0, y, s);
+		plot(dst, x0 + 1, y, s);
+		plot(dst, x1, y, s);
+		plot(dst, x1 - 1, y, s);
+	}
+}
+
+/// Composites source lace RGBA onto a transparent 2048×2048 `N00_Body_Skin` UV canvas.
+#[must_use]
+pub fn composite_vroid_canvas(
+	src_rgba: &[u8],
+	src_w: u32,
+	src_h: u32,
+	placement: VroidPlacementPreset,
+	repeat_x: u32,
+	y_offset_px: i32,
+) -> Vec<u8> {
+	composite_vroid_canvas_ex(src_rgba, src_w, src_h, placement, repeat_x, y_offset_px, 0, 1.0)
 }
 
 fn build_thumbnail_rgba(src_rgba: &[u8], src_w: u32, src_h: u32, is_medallion: bool) -> Vec<u8> {
@@ -867,6 +1106,7 @@ pub fn build_vroid_custom_item(rgba: &[u8], width: u32, height: u32, opts: &Vroi
 		sanitize_slug(&opts.slug),
 		match opts.placement {
 			VroidPlacementPreset::SocksThigh => "socks-thigh",
+			VroidPlacementPreset::SocksKnee => "socks-knee",
 			VroidPlacementPreset::SocksCalf => "socks-calf",
 			VroidPlacementPreset::SocksAnkle => "socks-ankle",
 			VroidPlacementPreset::InnerTopCollar => "innertop-collar",
@@ -876,7 +1116,16 @@ pub fn build_vroid_custom_item(rgba: &[u8], width: u32, height: u32, opts: &Vroi
 		}
 	);
 
-	let canvas_rgba = composite_vroid_canvas(rgba, width, height, opts.placement, opts.repeat_x, opts.y_offset_px);
+	let canvas_rgba = composite_vroid_canvas_ex(
+		rgba,
+		width,
+		height,
+		opts.placement,
+		opts.repeat_x,
+		opts.y_offset_px,
+		opts.x_offset_px,
+		opts.band_scale,
+	);
 	let canvas_png = encode_png_rgba(&canvas_rgba, VROID_CANVAS_SIZE, VROID_CANVAS_SIZE)?;
 
 	let content_hash = fnv1a_64_bytes("unlace:vroid-content:", &canvas_png);
@@ -1045,6 +1294,7 @@ mod tests {
 
 		for (placement, expected_group_type) in [
 			(VroidPlacementPreset::SocksThigh, "TransferableGroupType.N00.Level1.Socks"),
+			(VroidPlacementPreset::SocksKnee, "TransferableGroupType.N00.Level1.Socks"),
 			(VroidPlacementPreset::InnerTopCollar, "TransferableGroupType.N00.Level1.InnerTop"),
 			(
 				VroidPlacementPreset::InnerTopChestMedallion,
@@ -1065,6 +1315,8 @@ mod tests {
 					placement,
 					repeat_x: 6,
 					y_offset_px: 0,
+					x_offset_px: 0,
+					band_scale: 1.0,
 				},
 			)
 			.expect("build .vroidcustomitem");
@@ -1133,6 +1385,8 @@ mod tests {
 			placement: VroidPlacementPreset::SocksThigh,
 			repeat_x: 6,
 			y_offset_px: 0,
+			x_offset_px: 0,
+			band_scale: 1.0,
 		};
 		let zip_a = parse_zip_entries(&build_vroid_custom_item(&src_a, 32, 32, &opts).unwrap());
 		let zip_b = parse_zip_entries(&build_vroid_custom_item(&src_b, 32, 32, &opts).unwrap());
@@ -1142,5 +1396,44 @@ mod tests {
 		let grp_b = zip_b.keys().find(|k| k.starts_with("v1customitem/transferablegroups/")).unwrap();
 		assert_ne!(item_a, item_b, "item IDs must differ for distinct artwork");
 		assert_ne!(grp_a, grp_b, "group IDs must differ for distinct artwork");
+	}
+
+	#[test]
+	fn band_scale_and_x_offset_transform_pixels_safely() {
+		let src = vec![255u8; 32 * 32 * 4];
+		let scaled = composite_vroid_canvas_ex(&src, 32, 32, VroidPlacementPreset::SocksKnee, 6, 0, 0, 1.5);
+		let stride = VROID_CANVAS_SIZE as usize * 4;
+		// SocksKnee default is y=1410..1590 (h=180, center=1500); at 1.5x -> h=270 (y=1365..1635)
+		assert_eq!(scaled[1350 * stride + 512 * 4 + 3], 0);
+		assert_eq!(scaled[1380 * stride + 512 * 4 + 3], 255);
+		assert_eq!(scaled[1620 * stride + 512 * 4 + 3], 255);
+		assert_eq!(scaled[1650 * stride + 512 * 4 + 3], 0);
+
+		// Horizontal shift on medallion shifts center right by +120px
+		let med_base = composite_vroid_canvas_ex(&src, 32, 32, VroidPlacementPreset::InnerTopChestMedallion, 1, 0, 0, 1.0);
+		let med_shifted = composite_vroid_canvas_ex(&src, 32, 32, VroidPlacementPreset::InnerTopChestMedallion, 1, 0, 120, 1.0);
+		assert_eq!(med_base[510 * stride + 820 * 4 + 3], 255);
+		assert_eq!(med_shifted[510 * stride + 820 * 4 + 3], 0);
+		assert_eq!(med_shifted[510 * stride + 1320 * 4 + 3], 255);
+	}
+
+	#[test]
+	fn vroid_uv_preview_renders_exact_size_and_summary() {
+		let src = vec![255u8; 32 * 32 * 4];
+		let opts = VroidCustomItemOptions {
+			slug: "Preview".to_string(),
+			display_name: "Preview".to_string(),
+			placement: VroidPlacementPreset::SocksKnee,
+			repeat_x: 6,
+			y_offset_px: 0,
+			x_offset_px: 32,
+			band_scale: 1.2,
+		};
+		let (rgba, summary) = render_vroid_uv_preview_rgba(&src, 32, 32, &opts, 256).expect("render UV preview");
+		assert_eq!(rgba.len(), 256 * 256 * 4);
+		assert!(
+			summary.contains("y:1392..1608") && summary.contains("shift:+32"),
+			"unexpected summary: {summary}"
+		);
 	}
 }
