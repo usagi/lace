@@ -34,7 +34,8 @@ jobs:
           sudo mv /tmp/wasm-pack-v0.15.0-x86_64-unknown-linux-musl/wasm-pack /usr/local/bin/wasm-pack
       - name: Build WASM release bundle and check size budget
         run: |
-          wasm-pack build crates/lace-wasm --target web --release --out-dir ../../site/pkg
+          CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${HOME}=/build"$'\x1f'"--remap-path-prefix=${GITHUB_WORKSPACE}=/workspace" \
+            wasm-pack build crates/lace-wasm --target web --release --out-dir ../../site/pkg -- --locked
           wasm_size="$(stat -c%s site/pkg/lace_wasm_bg.wasm)"
           echo "lace_wasm_bg.wasm size: ${wasm_size} bytes"
           if [ "$wasm_size" -ge 1048576 ]; then
