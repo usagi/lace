@@ -1,4 +1,4 @@
-# U.N. Lace Design Studio (`usagi/lace` 2.2.0)
+# U.N. Lace Design Studio (`usagi/lace` 2.2.1)
 
 [English README (README.md)](./README.md)
 

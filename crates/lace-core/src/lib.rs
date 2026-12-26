@@ -25,7 +25,7 @@ pub use crate::{
 		ExportSvgOptions, MAX_TOTAL_RENDER_COMMANDS, MissingAssetNotice, StageRender, SvgColorMode, build_web_snippet, compute_view_box,
 		fundamental_ribbon_periods, render_export_svg, render_layer_swatch_svg, render_stage, xml_escape,
 	},
-	theme::{ResolvedAppearance, Tone, generate_unuit_theme_css, resolve_daily_appearance},
+	theme::{Tone, generate_unuit_theme_css},
 	unitypackage::{UnityMaterialPreset, UnityPackageOptions, build_unity_package, generate_relief_maps},
 	vroidcustomitem::{
 		VroidClothingSlot, VroidCustomItemOptions, VroidPlacementPreset, build_vroid_custom_item, render_vroid_uv_preview_rgba,

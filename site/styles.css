@@ -1,4 +1,4 @@
-/* U.N. Lace Design Studio 2.2.0 — Self-contained Atelier Stylesheet (MIT License) */
+/* U.N. Lace Design Studio 2.2.1 — Self-contained Atelier Stylesheet (MIT License) */
 
 :root,
 html[data-lace-theme="nocturne"],
@@ -18,7 +18,7 @@ html[data-lace-theme="amethyst"] {
 	--lace-hover: color-mix(in srgb, var(--un-text) 7%, var(--un-surface));
 	--lace-select-bg: color-mix(in srgb, var(--un-primary) 13%, var(--un-surface));
 	--lace-select-bar: var(--un-primary);
-	--lace-focus: var(--un-focus);
+	--un-focus-gap: var(--lace-bg);
 	--lace-warning-bg: rgba(255, 190, 110, 0.12);
 	--lace-warning-fg: #ffd296;
 	--lace-error-fg: #ff9fa8;
@@ -40,7 +40,7 @@ html[data-lace-theme="porcelain"] {
 	--lace-hover: color-mix(in srgb, var(--un-text) 6%, var(--un-surface));
 	--lace-select-bg: color-mix(in srgb, var(--un-primary) 9%, var(--un-surface));
 	--lace-select-bar: var(--un-primary);
-	--lace-focus: var(--un-focus);
+	--un-focus-gap: var(--lace-bg);
 	--lace-warning-bg: rgba(168, 98, 16, 0.11);
 	--lace-warning-fg: #6b3d04;
 	--lace-error-fg: #9e1c2b;
@@ -230,14 +230,6 @@ select.field {
 	max-width: 220px;
 	min-height: 30px;
 	font-size: 12px;
-}
-
-/* Independent Double-Ring Keyboard Focus (Separated from Selection!) */
-:is(.btn, .field, .segmented > button, .backing-chip, .layer-row, .chip-btn, .swatch-dot, .dock-tab, input[type="range"], input[type="checkbox"], summary):focus-visible {
-	outline: 2px solid var(--lace-focus);
-	outline-offset: 2px;
-	box-shadow: 0 0 0 4px var(--lace-bg);
-	z-index: 2;
 }
 
 .segmented {
@@ -1234,7 +1226,7 @@ input[type="color"] {
 	}
 }
 
-/* 2.2.0: Lightweight WebGL 3D Try-On Stage & VRoid UV Live Preview */
+/* 2.2.x: WebGPU 3D Try-On Stage & VRoid UV Live Preview */
 .stage-mode-toggle {
 	margin-right: 4px;
 }

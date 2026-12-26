@@ -381,7 +381,7 @@ dependencies = [
 
 [[package]]
 name = "lace-cli"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "lace-core",
  "serde_json",
@@ -390,7 +390,7 @@ dependencies = [
 
 [[package]]
 name = "lace-core"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "flate2",
  "serde",
@@ -401,7 +401,7 @@ dependencies = [
 
 [[package]]
 name = "lace-preview3d"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "lace-core",
  "web-sys",
@@ -410,7 +410,7 @@ dependencies = [
 
 [[package]]
 name = "lace-wasm"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "lace-core",
  "lace-preview3d",

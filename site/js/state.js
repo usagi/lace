@@ -1,6 +1,5 @@
-// U.N. Lace Design Studio 2.2.0 — State & Safe Persistence Module (MIT License)
+// U.N. Lace Design Studio 2.2.1 — State & Safe Persistence Module (MIT License)
 
-export const APPEARANCE_KEY = "usagi.lace.appearance";
 export const LANG_KEY = "usagi.lace.lang";
 export const EXPORT_PREFS_KEY = "usagi.lace.exportPrefs";
 export const MAX_UNDO = 64;
@@ -42,8 +41,6 @@ const VALID_VROID_PLACEMENTS = new Set([
 export const state = {
 	engine: null,
 	lang: "ja",
-	themePref: "system",
-	lastDailyTheme: "nocturne",
 	backing: "navy",
 	zoom: 1.0,
 	showUnitGuide: true,

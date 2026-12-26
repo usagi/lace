@@ -82,15 +82,8 @@ fn render_licenses_html(notices_txt: &str) -> String {
 			word-break: break-word;
 		}}
 	</style>
-	<script>
-		try {{
-			const pref = localStorage.getItem("usagi.lace.appearance");
-			const resolved = (pref === "nocturne" || pref === "porcelain" || pref === "amethyst")
-				? pref
-				: (window.matchMedia("(prefers-color-scheme: light)").matches ? "porcelain" : "nocturne");
-			document.documentElement.dataset.laceTheme = resolved;
-		}} catch (_) {{}}
-	</script>
+	<script src="./un-appearance.js"></script>
+	<script src="./theme.js"></script>
 </head>
 <body>
 	<main class="lic-wrap">

@@ -1,4 +1,4 @@
-// U.N. Lace Design Studio 2.2.0 — Bilingual UI Copy Module (MIT License)
+// U.N. Lace Design Studio 2.2.1 — Bilingual UI Copy Module (MIT License)
 
 export const I18N = {
 	ja: {

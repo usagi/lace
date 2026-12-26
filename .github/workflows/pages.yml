@@ -45,7 +45,7 @@ jobs:
           cp site/THIRD_PARTY_NOTICES.txt site/pkg/LICENSE
           if ! grep -q '@license MIT' site/pkg/lace_wasm.js; then
             tmp_js="$(mktemp)"
-            printf '/* @license MIT - U.N. Lace Design Studio 2.2.0 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */\n' > "$tmp_js"
+            printf '/* @license MIT - U.N. Lace Design Studio 2.2.1 - Copyright (c) 2014-2026 USAGI.NETWORK / Usagi Ito - See ./LICENSE and ../THIRD_PARTY_NOTICES.txt */\n' > "$tmp_js"
             cat site/pkg/lace_wasm.js >> "$tmp_js"
             mv "$tmp_js" site/pkg/lace_wasm.js
           fi
@@ -61,7 +61,7 @@ jobs:
         run: |
           cargo run --locked -p lace-cli -- verify
           cargo run --locked -p lace-cli -- gate --check --notices-only
-          for f in site/LICENSE site/unuit-theme.css site/licenses.html site/THIRD_PARTY_NOTICES.txt site/pkg/LICENSE site/fonts/ElsieSwashCaps-OFL.txt site/fonts/Parisienne-OFL.txt site/fonts/CinzelDecorative-OFL.txt; do
+          for f in site/LICENSE site/unuit-theme.css site/un-access.css site/un-appearance.js site/un-LICENSE site/licenses.html site/THIRD_PARTY_NOTICES.txt site/pkg/LICENSE site/fonts/ElsieSwashCaps-OFL.txt site/fonts/Parisienne-OFL.txt site/fonts/CinzelDecorative-OFL.txt; do
             test -s "$f" || { echo "Missing or empty required Pages notice file: $f" >&2; exit 1; }
           done
           cmp -s LICENSE site/LICENSE || { echo "site/LICENSE drifted from root LICENSE" >&2; exit 1; }

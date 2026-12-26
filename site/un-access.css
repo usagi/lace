@@ -1,0 +1,52 @@
+/* UN-UIT web parts 1.0.0 | MIT License, Copyright (c) 2026 usagi / USAGI.NETWORK (see LICENSE) */
+/* Keyboard focus, forced colours and reduced motion, for a page or shadow root that opts in:
+   <html data-un-access> or a host element with the attribute. Add data-un-access="still" to
+   also cut transitions and animations short for people who ask for less motion.
+
+   The ring is !important, so a selected or reset outline cannot hide it. Change it with
+   --un-focus (colour), --un-focus-width and --un-focus-offset, on the page or on one element;
+   width 0 removes it where a parent shows the focus instead. --un-focus-gap fills the space
+   inside the ring and gives way to the application's own box-shadow.
+   Under forced colours the selected state is marked too, because the application's own
+   backgrounds are discarded there. */
+@layer unuit {
+  :is([data-un-access], :host([data-un-access])) :focus-visible:not(dialog, [tabindex="-1"]) {
+    outline: var(--un-focus-width, 2px) solid var(--un-focus, currentColor) !important;
+    outline-offset: var(--un-focus-offset, 3px) !important;
+    box-shadow: 0 0 0 calc(var(--un-focus-width, 2px) + var(--un-focus-offset, 3px) + 1px) var(--un-focus-gap, transparent);
+    z-index: 1;
+  }
+
+  @media (forced-colors: active) {
+    :is([data-un-access], :host([data-un-access])) :focus-visible:not(dialog, [tabindex="-1"]) {
+      outline-color: Highlight !important;
+    }
+
+    /* An inner frame and underline: a filled background would put the browser's own black
+       plate behind the label. With focus, one double line draws both: the same frame inside
+       and the ring 3px outside it. */
+    :is([data-un-access], :host([data-un-access])) :is([aria-pressed="true"], [aria-selected="true"]) {
+      text-decoration: underline !important;
+      outline: 3px solid SelectedItem !important;
+      outline-offset: -3px !important;
+
+      &:focus-visible {
+        outline: 9px double Highlight !important;
+        outline-offset: -3px !important;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :is([data-un-access~="still"], :host([data-un-access~="still"])),
+    :is([data-un-access~="still"], :host([data-un-access~="still"])) :is(*, ::before, ::after) {
+      /* Not "none": pages waiting for transitionend or animationend still hear it. */
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

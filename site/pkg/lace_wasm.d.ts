@@ -127,13 +127,6 @@ export class LaceEngine {
      */
     static renderVroidUvPreview(opts_json: string, src_rgba: Uint8Array | number[], src_w: number, src_h: number, preview_size: number): VroidUvPreview;
     /**
-     * Resolves daily theme appearance via `lace-core` + `unuit::theme::Surface`.
-     *
-     * # Errors
-     * Returns a JS error if JSON serialization fails.
-     */
-    static resolveAppearanceJson(stored_pref?: string | null, os_scheme?: string | null, previous_daily?: string | null): string;
-    /**
      * Validates and normalizes an external SVG `<path d="...">` string without allowing DOM injection.
      *
      * # Errors
@@ -224,7 +217,6 @@ export interface InitOutput {
     readonly laceengine_renderStageJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly laceengine_renderSwatchesJson: (a: number, b: number, c: number) => [number, number, number, number];
     readonly laceengine_renderVroidUvPreview: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
-    readonly laceengine_resolveAppearanceJson: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly laceengine_validateCustomPath: (a: number, b: number) => [number, number, number, number];
     readonly lacepreview3d_create: (a: any) => any;
     readonly lacepreview3d_dragBy: (a: number, b: number, c: number) => void;
@@ -247,10 +239,10 @@ export interface InitOutput {
     readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___js_sys_5426095c616394d1___Function_fn_wasm_bindgen_2adc78852254b23e___JsValue_____wasm_bindgen_2adc78852254b23e___sys__Undefined___js_sys_5426095c616394d1___Function_fn_wasm_bindgen_2adc78852254b23e___JsValue_____wasm_bindgen_2adc78852254b23e___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wasm_bindgen_2adc78852254b23e___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_2adc78852254b23e___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wasm_bindgen_2adc78852254b23e___sys__JsNullable_wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_6a51abefd5362b2___result__Result_____wasm_bindgen_2adc78852254b23e___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wasm_bindgen_2adc78852254b23e___sys__JsNullable_wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_6a51abefd5362b2___result__Result_____wasm_bindgen_2adc78852254b23e___JsError___true__44: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wasm_bindgen_2adc78852254b23e___sys__JsNullable_wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_6a51abefd5362b2___result__Result_____wasm_bindgen_2adc78852254b23e___JsError___true__43: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuDevice__GpuDevice__core_6a51abefd5362b2___result__Result_____wasm_bindgen_2adc78852254b23e___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__42: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_2adc78852254b23e___convert__closures_____invoke___wgpu_aadbac15ade141a6___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__41: (a: number, b: number, c: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

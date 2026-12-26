@@ -1,4 +1,4 @@
-// U.N. Lace Design Studio 2.2.0 — Background WASM Package Export Worker (MIT License)
+// U.N. Lace Design Studio 2.2.1 — Background WASM Package Export Worker (MIT License)
 
 import init, { LaceEngine } from "../pkg/lace_wasm.js";
 

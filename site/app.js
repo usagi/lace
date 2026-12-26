@@ -1,9 +1,8 @@
-// U.N. Lace Design Studio 2.2.0 — Thin HTML/SVG Controller over Rust+WASM (MIT License)
+// U.N. Lace Design Studio 2.2.1 — Thin HTML/SVG Controller over Rust+WASM (MIT License)
 
 import init, { LaceEngine, LacePreview3d } from "./pkg/lace_wasm.js";
 import { I18N } from "./js/i18n.js";
 import {
-	APPEARANCE_KEY,
 	BACKING_INFO,
 	BUNDLED_FONTS,
 	LANG_KEY,
@@ -98,63 +97,6 @@ function activeLayer(doc = activeDoc()) {
 function announce(msg) {
 	const el = $("sr-announcer");
 	if (el) el.textContent = msg;
-}
-
-/* --- 1. Appearance Theme Management (System -> Nocturne/Porcelain + Manual Amethyst via unuit 2.0.0, preserveThemeEdit) --- */
-
-function currentOsScheme() {
-	if (!window.matchMedia) return null;
-	if (window.matchMedia("(prefers-color-scheme: light)").matches) return "light";
-	if (window.matchMedia("(prefers-color-scheme: dark)").matches) return "dark";
-	return null;
-}
-
-function resolveAppearance(pref) {
-	const osScheme = currentOsScheme();
-	if (state.engine && typeof LaceEngine.resolveAppearanceJson === "function") {
-		return JSON.parse(LaceEngine.resolveAppearanceJson(pref ?? null, osScheme, state.lastDailyTheme));
-	}
-	const normalized = pref === null || pref === undefined ? "system" : pref;
-	let activePrefKey = null;
-	let themeKey = null;
-	if (normalized === "nocturne" || normalized === "porcelain" || normalized === "amethyst") {
-		activePrefKey = normalized;
-		themeKey = normalized;
-	} else {
-		if (normalized === "system") activePrefKey = "system";
-		if (osScheme === "light") themeKey = "porcelain";
-		else if (osScheme === "dark") themeKey = "nocturne";
-		else themeKey = state.lastDailyTheme === "porcelain" ? "porcelain" : "nocturne";
-	}
-	return {
-		theme_key: themeKey,
-		active_pref_key: activePrefKey,
-		is_dark: themeKey !== "porcelain",
-		remember_daily_key: themeKey !== "amethyst" ? themeKey : null,
-	};
-}
-
-function applyAppearance(pref, persist = false) {
-	state.themePref = pref;
-	const res = resolveAppearance(pref);
-	if (res.remember_daily_key) {
-		state.lastDailyTheme = res.remember_daily_key;
-	}
-	document.documentElement.dataset.laceTheme = res.theme_key;
-	for (const btn of document.querySelectorAll("#theme-group > button")) {
-		btn.setAttribute("aria-pressed", String(res.active_pref_key !== null && btn.dataset.themePref === res.active_pref_key));
-	}
-	if (persist && res.active_pref_key !== null) {
-		safeStorageSet(APPEARANCE_KEY, res.active_pref_key);
-	}
-}
-
-function preserveThemeEdit(event) {
-	if (event.button !== 0) return;
-	const active = document.activeElement;
-	if (active && (active.matches("input, textarea") || active.isContentEditable)) {
-		event.preventDefault();
-	}
 }
 
 /* --- 2. Bilingual UI Copy --- */
@@ -1478,20 +1420,14 @@ function setMobileTab(tab) {
 }
 
 function wireEvents() {
-	// Theme buttons with preserveThemeEdit on mousedown
-	for (const btn of document.querySelectorAll("#theme-group > button")) {
-		btn.addEventListener("mousedown", preserveThemeEdit);
-		btn.addEventListener("click", () => applyAppearance(btn.dataset.themePref, true));
+	const themeButtons = document.querySelectorAll("#theme-group > button");
+	for (const btn of themeButtons) {
+		btn.addEventListener("mousedown", appearance.keepEditing);
+		btn.addEventListener("click", () => appearance.set(btn.dataset.themePref));
 	}
-	if (window.matchMedia) {
-		const onSchemeChange = () => {
-			if (state.themePref === null || state.themePref === "system") {
-				applyAppearance(state.themePref, false);
-			}
-		};
-		window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", onSchemeChange);
-		window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", onSchemeChange);
-	}
+	appearance.watch(({ choice }) => {
+		for (const btn of themeButtons) btn.setAttribute("aria-pressed", String(btn.dataset.themePref === choice));
+	});
 
 	// Language toggle
 	$("btn-lang").addEventListener("click", () => {
@@ -2398,10 +2334,7 @@ function syncExportControlsFromState() {
 
 async function boot() {
 	// 1. Restore local UI appearance, language & avatar export preferences without overwriting unknown future keys
-	const storedTheme = safeStorageGet(APPEARANCE_KEY);
-	applyAppearance(storedTheme, false);
 	loadExportPrefs();
-
 	const storedLang = safeStorageGet(LANG_KEY);
 	const navJa = (navigator.language || "").toLowerCase().startsWith("ja");
 	state.lang = storedLang ? (storedLang === "en" ? "en" : "ja") : (navJa ? "ja" : "en");
@@ -2419,8 +2352,6 @@ async function boot() {
 		}),
 	);
 	state.engine = engine;
-	// Re-resolve appearance authoritatively through unuit in WASM (never mutating storage)
-	applyAppearance(state.themePref, false);
 
 	// 3. Load initial artwork from `#v=2&r=...` recipe hash or default preset
 	let initialDoc = null;
